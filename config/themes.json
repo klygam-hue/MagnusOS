@@ -1,0 +1,7 @@
+{
+  "midnight": {"palette":["101820","2F5799","4D9955","409999","BB4D4D","9955AA","BBA052","CADCE8","666E77","668CFF","77DD88","77DDFF","FF7777","DD88EE","FFDD77","FFFFFF"],"foreground":7,"background":0,"accent":10},
+  "light": {"palette":["F2F4F8","2457A7","246B42","226875","B32F3A","7952A5","8D6924","243245","697386","345FBB","338055","227A91","D44854","9360BA","AE8529","FFFFFF"],"foreground":7,"background":0,"accent":1},
+  "dracula": {"palette":["282A36","6272A4","50FA7B","8BE9FD","FF5555","BD93F9","F1FA8C","F8F8F2","6272A4","91A4FF","79FF9D","A4FFFF","FF7777","D6ACFF","FFFFAF","FFFFFF"],"foreground":7,"background":0,"accent":5},
+  "amber": {"palette":["17130A","786037","8C703C","A18248","B87832","AB814A","D49E47","E5B765","826E47","BB9654","D5B16C","E4C382","EDAF61","DBBA82","FFD087","FFE4B4"],"foreground":7,"background":0,"accent":14},
+  "forest": {"palette":["10231C","4F7C82","55996C","4A9C8D","C47A72","A088B7","C3AE74","D5E5D9","6A8474","7DAEB4","8DC9A2","89D3C5","EAA69A","C6AEDB","E6D394","F1FFF4"],"foreground":7,"background":0,"accent":10}
+}

@@ -1,0 +1,49 @@
+"""Проверяет локальную базу SHA-256. Обновление не требует сети при сборке."""
+import hashlib
+import json
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parent.parent
+SELF_TEST = b'MagnusOS antivirus self-test record v1'
+EICAR = bytes.fromhex('275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f')
+
+
+def rules(path=ROOT / 'config/antivirus.json'):
+    entries = json.loads(Path(path).read_text(encoding='utf-8'))
+    if not isinstance(entries, list) or len(entries) > 256:
+        raise ValueError('База антивируса допускает до 256 записей')
+    result = {hashlib.sha256(SELF_TEST).digest(): 'MagnusOS-AV-Test'}
+    for row in entries:
+        if not isinstance(row, dict):
+            raise ValueError('Запись антивируса должна быть объектом')
+        name, digest = row.get('name'), row.get('sha256')
+        if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9 ._/-]{1,48}', name) or
+                not isinstance(digest, str) or not re.fullmatch(r'[0-9A-Fa-f]{64}', digest)):
+            raise ValueError('Неверное имя или SHA-256 в базе антивируса')
+        key = bytes.fromhex(digest)
+        if key in result or key == EICAR:
+            raise ValueError('Повтор SHA-256 в базе антивируса')
+        result[key] = name
+    return result
+
+
+def deny_reason(data, catalog):
+    if (68 <= len(data) <= 128 and data.startswith(b'X5O!') and
+            all(c in b' \t\r\n\x1a' for c in data[68:]) and hashlib.sha256(data[:68]).digest() == EICAR):
+        return 'EICAR-AV-Test'
+    return catalog.get(hashlib.sha256(data).digest())
+
+
+def c_digest(value):
+    return '{' + ','.join(f'0x{byte:02x}' for byte in value) + '}'
+
+
+def generate(destination):
+    catalog = rules()
+    lines = ['#include "antivirus.h"', 'const AvSignature antivirus_signatures[] = {']
+    lines.extend('    {' + json.dumps(label) + ',' + c_digest(digest) + '},'
+                 for digest, label in catalog.items())
+    lines.extend(('};', f'const size_t antivirus_signature_count = {len(catalog)};',
+                  f'const uint8_t antivirus_eicar_sha256[32] = {c_digest(EICAR)};', ''))
+    Path(destination).write_text('\n'.join(lines), encoding='ascii')

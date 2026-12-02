@@ -1,0 +1,7 @@
+/build/
+/tools/
+/target/
+__pycache__/
+*.pyc
+/config/accounts.local.json*
+/config/system.pending.json
