@@ -1,8 +1,8 @@
 # MagnusOS
 
-Экспериментальное ядро на C, C++, Rust и ассемблере. Включает управление памятью, терминал, базовые драйверы и частичную совместимость со статическими Linux ELF на x86‑64. Цели сборки — x86‑64 с BIOS и экспериментальный ARM64 Image для U-Boot.
+MagnusOS is an experimental operating system kernel written in C, C++, Rust, and assembly. It includes memory management, a terminal, basic device drivers, and partial support for statically linked Linux ELF binaries on x86-64. The build targets are x86-64 BIOS and an experimental ARM64 image for U-Boot.
 
-## Сборка на Windows
+## Build on Windows
 
 ```powershell
 .\setup.ps1 -Arm64
@@ -10,6 +10,6 @@
 .\build-arm64.ps1
 ```
 
-Для одной сборки x86‑64 достаточно `setup.ps1` без `-Arm64`. Результаты — `build/MagnusOS.img` и `build/arm64/Image`.
+If you only need the x86-64 build, run `setup.ps1` without `-Arm64`. The builds produce `build/MagnusOS.img` and `build/arm64/Image`, respectively.
 
-Лицензия [MIT](LICENSE).
+Licensed under the [MIT License](LICENSE).
