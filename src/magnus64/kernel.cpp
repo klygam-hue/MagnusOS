@@ -48,6 +48,7 @@ extern "C" void kernel_main() {
             if (!accounts_input(c,0)) shell_input(static_cast<char>(c));
         for (unsigned n=0; n<64 && (c=serial_read())>=0; ++n)
             if (!accounts_input(c,1)) shell_input(static_cast<char>(c));
+        if (accounts_ready()) shell_poll();
         /* The PIT wakes the CPU even if a character arrives just before hlt. */
         if (!accounts_ready() || !lx_schedule()) __asm__ volatile("hlt");
     }

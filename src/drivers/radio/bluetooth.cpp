@@ -1,5 +1,6 @@
 #include "i18n.h"
 #include "kernel.h"
+#include "process_manager.h"
 #include "radio.h"
 #include "radio_uart.h"
 
@@ -187,6 +188,8 @@ extern "C" void bluetooth_shutdown() {
     if (attached && scanning) end_scan();
     if (attached) close_controller();
 }
+
+extern "C" int bluetooth_service_state() { return scanning ? 2 : attached ? 1 : 0; }
 
 extern "C" void bluetooth_command(unsigned argc, char **argv) {
     if (argc == 1 || (argc == 2 && !strcmp(argv[1], "status"))) {

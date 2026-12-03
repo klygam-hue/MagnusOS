@@ -5,6 +5,7 @@
 #include "kernel.h"
 #include "linux_compat.h"
 #include "settings.h"
+#include "process_manager.h"
 #include "sha256.h"
 
 namespace {
@@ -226,6 +227,7 @@ extern "C" void accounts_lock() {
     if (form != Ready) return;
     clear_input();
     form = Unlock;
+    task_manager_session_end();
     bluetooth_shutdown();
     mobile_shutdown();
     audio_stop();
@@ -239,6 +241,7 @@ void end_session() {
     current = target = no_user;
     remove_pending = false;
     form = Name;
+    task_manager_session_end();
     clear_input();
     secure_erase(&pending, sizeof(pending));
     bluetooth_shutdown();

@@ -22,6 +22,7 @@ typedef struct {
 } FileDescriptor;
 static unsigned time_limit = 10;
 static unsigned next_pid = 100, next_slot;
+static uint64_t cpu_ticks_total;
 typedef struct {
     UserPage memory[MAX_PAGES];
     FileDescriptor files[16];
@@ -474,7 +475,9 @@ int lx_schedule(void) {
             running = 1;
             result = lx_arch_enter(task.entry, task.stack);
             running = 0;
-            task.cpu_ticks += elapsed();
+            uint64_t ticks = elapsed();
+            task.cpu_ticks += ticks;
+            cpu_ticks_total += ticks;
         }
         if (result == LX_SLICE_YIELD && task.limit &&
             task.cpu_ticks >= (uint64_t)task.limit * 100) {
@@ -532,6 +535,8 @@ int lx_task_info(unsigned slot, LxTaskInfo *out) {
                         process->mapped_pages, process->priority,  process->limit, process->status};
     return 1;
 }
+
+uint64_t lx_cpu_ticks_total(void) { return cpu_ticks_total; }
 
 int lx_task_control(unsigned pid, unsigned action, unsigned value) {
     Process *process = find_process(pid);

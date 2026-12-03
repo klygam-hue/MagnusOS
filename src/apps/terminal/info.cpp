@@ -107,6 +107,16 @@ constexpr SubcommandHelp subcommands[] = {
     SUB(Process, "pause", "<PID>", "Pauses a task and keeps its memory."),
     SUB(Process, "resume", "<PID>", "Returns a paused task to the run queue."),
     SUB(Process, "kill", "<PID>", "Forces a task to exit and releases its memory."),
+    SUB(Process, "confirm", "<number>", "Applies the pending action after its warning."),
+    SUB(Process, "cancel", "", "Cancels the pending action."),
+    SUB(TaskManager, "overview", "", "Shows process activity and memory usage."),
+    SUB(TaskManager, "processes", "", "Shows process states, CPU share and memory."),
+    SUB(TaskManager, "services", "", "Shows the state of all system components."),
+    SUB(TaskManager, "performance", "", "Shows CPU use by tasks, managed RAM and uptime."),
+    SUB(TaskManager, "sort", "<pid|cpu|memory>", "Orders process rows by PID, CPU share or RAM."),
+    SUB(TaskManager, "watch", "", "Refreshes the current view until the next keystroke."),
+    SUB(TaskManager, "reboot", "", "Requests a confirmed reboot on x86."),
+    SUB(TaskManager, "shutdown", "", "Requests a confirmed system halt."),
     SUB(Process, "restart", "<PID>", "Starts the same program and arguments under a new PID."),
     SUB(Process, "fg", "<PID>", "Gives a ready task the terminal. Ctrl+C ends it."),
     SUB(Process, "priority", "<PID> <1..4>", "Sets the length of the task's CPU slice."),
@@ -149,6 +159,11 @@ ShellCommand canonical(ShellCommand command) {
     return command;
 }
 
+bool subcommand_matches(const SubcommandHelp &sub, ShellCommand command) {
+    return sub.command == canonical(command) ||
+           (command == ShellCommand::TaskManager && sub.command == ShellCommand::Process);
+}
+
 void notes(ShellCommand command) {
     using C = ShellCommand;
     switch (command) {
@@ -174,6 +189,7 @@ void notes(ShellCommand command) {
         break;
     case C::Linux:
     case C::Process:
+    case C::TaskManager:
         console_message("User ELF execution is available only for supported x86-64 binaries.\n");
         break;
     case C::List:
@@ -193,10 +209,17 @@ void subcommand_notes(const SubcommandHelp &sub) {
     if (sub.command == ShellCommand::Settings && !strcmp(sub.name, "set")) {
         console_message("theme: name | foreground/background/accent: 0..15\n");
         console_message("scale: 0 (auto) or 1..3 | welcome: on/off\n");
-        console_message("language: en | prompt: text | palette0..15: RRGGBB\n");
+        console_message("language: ru/en | prompt: text | palette0..15: RRGGBB\n");
     } else if (sub.command == ShellCommand::Process && !strcmp(sub.name, "start")) {
         print_line("proc start network [experimental] | router | modem com2");
         print_line("proc start audio tone <Hz> <ms> | audio play <file.wav>");
+        print_line("proc start bluetooth com3 [no-flow]");
+    } else if (sub.command == ShellCommand::Process && !strcmp(sub.name, "kill")) {
+        console_message("Use kill all to select all running or paused user processes. Confirm before applying.\n");
+    } else if (sub.command == ShellCommand::Process &&
+               (!strcmp(sub.name, "stop") || !strcmp(sub.name, "pause") ||
+                !strcmp(sub.name, "restart") || !strcmp(sub.name, "limit"))) {
+        console_message("Read the warning and use confirm if the manager requests it.\n");
     }
 }
 } // namespace
@@ -230,7 +253,7 @@ void shell_info_command(unsigned argc, char **argv) {
     const auto &item = commands[unsigned(command)];
     if (argc == 3) {
         for (const auto &sub : subcommands) {
-            if (sub.command != canonical(command))
+            if (!subcommand_matches(sub, command))
                 continue;
             if (strcmp(argv[2], sub.name) && (!sub.alias || strcmp(argv[2], sub.alias)))
                 continue;
@@ -253,7 +276,7 @@ void shell_info_command(unsigned argc, char **argv) {
     print_line(item.usage);
     print_line(item.description);
     for (const auto &sub : subcommands) {
-        if (sub.command != canonical(command))
+        if (!subcommand_matches(sub, command))
             continue;
         console_write(sub.name);
         if (sub.alias) {

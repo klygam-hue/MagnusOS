@@ -62,6 +62,7 @@ void arm_kernel_main(const void *fdt) {
         int c;
         for(unsigned n=0;n<64 && (c=serial_read())>=0;++n)
             if(!accounts_input(c,1)) shell_input((char)c);
+        if (accounts_ready()) shell_poll();
         __asm__ volatile("yield");
     }
 }
