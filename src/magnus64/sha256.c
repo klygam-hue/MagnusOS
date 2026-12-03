@@ -82,7 +82,7 @@ void secure_erase(void *data, size_t bytes) {
     while (bytes--) *p++ = 0;
 }
 
-/* HMAC с предварительно обработанными ipad/opad. Все сообщения здесь короче 56 байт. */
+/* HMAC with precomputed ipad/opad states. All messages here are shorter than 56 bytes. */
 static void hmac_tail(const uint32_t prefix[8], const uint8_t *data, unsigned length, uint8_t out[32]) {
     uint8_t block[64] = {0};
     uint32_t state[8];

@@ -1,6 +1,6 @@
 #include "location.h"
-/* NMEA RMC: проверяем checksum и validity. При любом отказе старый fix не
- * сохраняем. */
+/* NMEA RMC: verify the checksum and validity flag. A rejected input
+ * clears the previous fix. */
 static int hex(char c) {
   return c >= '0' && c <= '9'   ? c - '0'
          : c >= 'A' && c <= 'F' ? c - 'A' + 10

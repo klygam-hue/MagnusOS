@@ -20,7 +20,7 @@ int read_serial(uint64_t start, uint64_t timeout) {
 
 void serial_transfer_marker(const char *marker) {
     console_write(marker);
-    // Передача, запущенная администратором с клавиатуры, открывает UART только для кадров протокола.
+    // A keyboard-initiated admin transfer exposes only protocol frames on the UART.
     if (!accounts_source_allowed(1)) {
         for (; *marker; ++marker) {
             if (*marker == '\n') serial_write_byte('\r');

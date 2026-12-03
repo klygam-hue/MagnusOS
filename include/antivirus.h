@@ -15,7 +15,7 @@ extern const AvSignature antivirus_signatures[];
 extern const size_t antivirus_signature_count;
 extern const uint8_t antivirus_eicar_sha256[32];
 
-/* expected — доверенный хеш из образа ядра, если он предусмотрен источником. */
+/* Optional trusted hash from the kernel image, when supplied by the source. */
 AvFinding av_scan(const char *name, const void *data, size_t size, const uint8_t *expected);
 AvStats av_stats(void);
 int av_event(unsigned newest_first, AvEvent *out);

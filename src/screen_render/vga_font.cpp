@@ -11,8 +11,8 @@ void write(uint16_t port, uint8_t index, uint8_t value) {
 }
 } // namespace
 extern "C" void terminal_load_font() {
-  /* Режим BIOS VGA 80x25/16 строк. На время загрузки открываем только plane 2.
-     Индексы и регистры доступа возвращаем к прежним значениям. */
+  /* BIOS VGA 80x25 with 16-line glyphs. Select only plane 2 while loading the font.
+     Restore the previous index and access registers afterward. */
   uint8_t seq_index = inb(0x3c4), gfx_index = inb(0x3ce);
   uint8_t clock = read(0x3c4, 1), mask = read(0x3c4, 2),
           memory = read(0x3c4, 4);
@@ -35,7 +35,7 @@ extern "C" void terminal_load_font() {
     write(0x3ce, indices[i], saved[i]);
   write(0x3c4, 2, mask);
   write(0x3c4, 4, memory);
-  write(0x3c4, 3, 0); // Одинаковый font bank 0 для обычного и яркого текста.
+  write(0x3c4, 3, 0); // Use font bank 0 for both normal and bright text.
   write(0x3c4, 1, clock);
   outb(0x3ce, gfx_index);
   outb(0x3c4, seq_index);

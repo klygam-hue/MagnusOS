@@ -25,9 +25,6 @@ Form form = Name;
 BootAccount pending;
 char input[max_password + 1];
 
-const char *local(const char *ru, const char *en) {
-    return settings_get()->language[0] == 'r' ? ru : en;
-}
 void auth_line(const char *text) { console_write(text); console_putc('\n'); }
 void clear_input() {
     secure_erase(input, sizeof(input));
@@ -50,7 +47,7 @@ bool valid_name(const char *name) {
     return true;
 }
 void fresh_salt(BootAccount &record) {
-    // Соль временной записи уникальна в этом сеансе. Постоянные записи используют CSPRNG машины сборки.
+    // Temporary account salts are unique within the session. Persistent accounts use the build host's CSPRNG.
     uint64_t seed[] = {++salt_sequence, timer_ticks(), platform_auth_nonce()};
     uint8_t digest[32];
     sha256_bytes(seed, sizeof(seed), digest);
@@ -67,11 +64,11 @@ bool verify(const BootAccount &record) {
 void show_prompt() {
     if (retry_at) return;
     switch (form) {
-    case Form::Name: console_write(local("Имя пользователя: ", "Username: ")); break;
-    case Form::Old: console_write(local("Текущий пароль: ", "Current password: ")); break;
-    case Form::New: console_write(local("Новый пароль (15–96 символов): ", "New password (15–96 characters): ")); break;
-    case Form::Confirm: console_write(local("Повтори новый пароль: ", "Repeat new password: ")); break;
-    case Form::Login: case Form::Unlock: console_write(local("Пароль: ", "Password: ")); break;
+    case Form::Name: console_write("Username: "); break;
+    case Form::Old: console_write("Current password: "); break;
+    case Form::New: console_write("New password (15–96 characters): "); break;
+    case Form::Confirm: console_write("Repeat new password: "); break;
+    case Form::Login: case Form::Unlock: console_write("Password: "); break;
     default: break;
     }
 }
@@ -79,15 +76,14 @@ void screen() {
     console_color(settings_text_color());
     console_secure_clear();
     if (enrolling) {
-        auth_line(local("MagnusOS  /  Первый запуск", "MagnusOS  /  First boot"));
-        auth_line(local("Задай пароль для admin. Эта запись действует до перезагрузки.",
-                   "Set a password for admin. This account lasts until reboot."));
+        auth_line("MagnusOS  /  First boot");
+        auth_line("Set a password for admin. This account lasts until reboot.");
     } else if (form == Unlock) {
-        auth_line(local("MagnusOS  /  Экран заблокирован", "MagnusOS  /  Screen locked"));
+        auth_line("MagnusOS  /  Screen locked");
         auth_line(users[current].account.name);
-        auth_line(local("Ctrl+U  Выйти из сеанса", "Ctrl+U  Sign out"));
+        auth_line("Ctrl+U  Sign out");
     } else {
-        auth_line(local("MagnusOS  /  Вход", "MagnusOS  /  Sign in"));
+        auth_line("MagnusOS  /  Sign in");
     }
     console_putc('\n');
     show_prompt();
@@ -110,7 +106,7 @@ void delay() {
     if (failures < 6) ++failures;
     unsigned seconds = 1u << (failures - 1);
     retry_at = timer_ticks() + 100 * (seconds > 30 ? 30 : seconds);
-    auth_line(local("Вход отклонён. Подожди перед следующей попыткой.", "Authentication failed. Wait before trying again."));
+    auth_line("Authentication failed. Wait before trying again.");
 }
 void cancel_change() {
     secure_erase(&pending, sizeof(pending));
@@ -128,7 +124,7 @@ void set_account() {
         enrolling = false;
         sign_in(target);
     } else {
-        auth_line(local("Пароль сохранён в RAM.", "Password saved in RAM."));
+        auth_line("Password saved in RAM.");
         cancel_change();
     }
 }
@@ -141,7 +137,7 @@ void submit() {
         break;
     case Login: case Unlock: case Old: {
         unsigned id = previous == Login ? target : current;
-        // Для неизвестного имени используется такая же KDF и то же сообщение об отказе.
+        // Use the same KDF and error message for unknown usernames.
         const BootAccount dummy{};
         const bool known = exists(id);
         bool matched = verify(known ? users[id].account : dummy);
@@ -169,7 +165,7 @@ void submit() {
             clear_input();
             shell_account_erase(target + 1);
             secure_erase(&users[target], sizeof(User));
-            auth_line(local("Пользователь удалён из RAM.", "Account removed from RAM."));
+            auth_line("Account removed from RAM.");
             cancel_change();
             return;
         }
@@ -178,7 +174,7 @@ void submit() {
     }
     case New:
         if (too_long || length < min_password) {
-            auth_line(local("Введи от 15 до 96 печатных символов ASCII.", "Use 15 to 96 printable ASCII characters."));
+            auth_line("Use 15 to 96 printable ASCII characters.");
             break;
         }
         fresh_salt(pending);
@@ -188,7 +184,7 @@ void submit() {
     case Confirm: {
         bool matched = verify(pending);
         if (matched && !too_long) { clear_input(); set_account(); return; }
-        auth_line(local("Пароли не совпали. Введи новый пароль ещё раз.", "Passwords did not match. Enter the new password again."));
+        auth_line("Passwords did not match. Enter the new password again.");
         form = New;
         break;
     }
@@ -277,8 +273,8 @@ extern "C" int accounts_input(int key, int serial) {
     if (serial != 0 && serial != 1) return 1;
 #ifdef MAGNUS_HYPERV
     if (serial && key == 29) {
-        // Новый веб-сеанс начинает вход с чистого экрана и сохраняет задержку
-        // после неверных паролей. Сессия локальной клавиатуры остаётся закрытой для COM1.
+        // A new web session starts sign-in with a clean screen while preserving the delay
+        // after failed passwords. COM1 remains unavailable to a local keyboard session.
         if (source == 0) return 1;
         for (const char *p = "MAGNUS-CONSOLE/1\r\n"; *p; ++p) serial_write_byte(uint8_t(*p));
         if (exists(current)) {
@@ -313,7 +309,7 @@ extern "C" int accounts_input(int key, int serial) {
     if (exists(current)) activity = timer_ticks();
     if (key == '\r' || key == '\n') submit();
     else if (key == 3 || key == 27) {
-        // ESC в UART также начинает ANSI-последовательность; ответы терминала не вводятся как команды.
+        // ESC can start an ANSI sequence over UART. Do not treat terminal responses as commands.
         if (serial && key == 27) return 1;
         clear_input();
         if (form == Old || ((form == New || form == Confirm) && !enrolling)) {
@@ -341,13 +337,13 @@ extern "C" int accounts_input(int key, int serial) {
 
 extern "C" void accounts_identity() {
     console_write(accounts_name()); console_write("  ");
-    auth_line(accounts_admin() ? local("администратор", "administrator") : local("пользователь", "user"));
+    auth_line(accounts_admin() ? "administrator" : "user");
 }
 
 extern "C" void accounts_autolock(const char *minutes) {
     if (!minutes) {
         console_uint(users[current].minutes, 10);
-        auth_line(local(" мин. до автоблокировки (0 = отключена)", " min to auto-lock (0 = off)"));
+        auth_line(" min to auto-lock (0 = off)");
         return;
     }
     unsigned value = 0;
@@ -399,7 +395,6 @@ extern "C" void accounts_command(unsigned argc, char **argv) {
                 return;
             }
         }
-        auth_line(local("Операция недоступна: проверь имя, состояние записи и лимит в 8 пользователей.",
-                   "Operation unavailable: check the name, account state and 8-user limit."));
+        auth_line("Operation unavailable: check the name, account state and 8-user limit.");
     } else auth_line("users list | add <name> [user|admin] | reset <name> | remove <name>");
 }

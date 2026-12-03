@@ -8,7 +8,7 @@ SECTIONS
     . = ALIGN(16384); __text_end = .;
     __ro_start = .;
     .rodata : { *(.rodata .rodata.*) }
-    /* Константные указатели релокируются до включения MMU, затем становятся RO. */
+    /* Relocate constant pointers before enabling the MMU, then mark the pages read-only. */
     .relro : { *(.data.rel.ro .data.rel.ro.*) *(.got .got.*) }
     .rela.dyn : { __rela_start = .; *(.rela.dyn) __rela_end = .; }
     .dynsym : { *(.dynsym) }

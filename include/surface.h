@@ -5,8 +5,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Программная поверхность XRGB8888. Размеры/stride — в пикселях, capacity — в байтах.
-   Буфер принадлежит вызывающему коду и должен оставаться доступным весь срок работы. */
+/* Software XRGB8888 surface. Dimensions and stride are in pixels, and capacity is in bytes.
+   The caller owns the buffer and must keep it available for the lifetime of the surface. */
 typedef struct { uint32_t x,y,width,height; } Damage;
 typedef struct {
     uint32_t *pixels;

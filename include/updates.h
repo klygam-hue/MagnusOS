@@ -20,7 +20,7 @@ typedef struct {
     UpdateStatus status;
 } UpdateRow;
 
-/* Перечисляет только компоненты, присутствующие в текущей системе. */
+/* List only components present on the current system. */
 unsigned updates_report(UpdateRow rows[UPDATE_MAX_ROWS]);
 UpdateConnection updates_refresh(void);
 int updates_loaded(void);

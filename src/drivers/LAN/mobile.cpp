@@ -51,8 +51,8 @@ extern "C" void mobile_poll() {
           location_parse_rmc(response, used, &fix);
           fix_time = timer_ticks();
           fix_source = "serial GNSS (untrusted)";
-        } else { // Не отображаем произвольные терминальные
-                 // escape-последовательности.
+        } else { // Filter arbitrary terminal
+                 // escape sequences.
           console_message("\nmodem: ");
           console_write(response); console_putc('\n');
         }
@@ -75,8 +75,8 @@ extern "C" void mobile_poll() {
 }
 extern "C" void mobile_command(unsigned argc, char **argv) {
   if (argc == 3 && !strcmp(argv[1], "attach") && !strcmp(argv[2], "com2")) {
-    // Только явное действие пользователя: не сканируем чужие порты при
-    // загрузке.
+    // Probe ports only in response to an explicit user command, never during
+    // boot.
     constexpr uint16_t p = 0x2f8;
     outb(p + 7, 0x5a);
     if (inb(p + 7) != 0x5a || inb(p + 5) == 0xff) {

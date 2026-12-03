@@ -22,7 +22,7 @@ int display_write(size_t offset, const void *data, size_t bytes) {
     FbFormat format = arm_boot.fb.format;
     unsigned bpp = format == FB_RGB565 ? 2 : 4;
     while (bytes) {
-        /* Строковый вывод не требует деления для каждого пикселя. */
+        /* Writing a scanline avoids a division for every pixel. */
         size_t column = offset % info.stride;
         size_t span = info.stride - column;
         if (span > bytes) span = bytes;

@@ -9,7 +9,7 @@ typedef struct {
     uint32_t width, height, stride;
 } DisplayInfo;
 int display_info(DisplayInfo *out);
-/* Программный XRGB8888, независимо от формата физического экрана. */
+/* Software XRGB8888 regardless of the physical display format. */
 int display_write(size_t offset, const void *data, size_t bytes);
 uint64_t display_revision(void);
 void display_init(void);

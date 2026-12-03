@@ -1,6 +1,6 @@
 #include "devices.h"
 #include "kernel.h"
-/* Только чтение configuration space. Размеры BAR не измеряем записью
+/* Read configuration space only. Do not query BAR sizes by writing
  * 0xffffffff. */
 void pci_inventory_scan(PciInventory *inventory, PciRead read, void *context) {
   if (!inventory)

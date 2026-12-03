@@ -21,7 +21,7 @@ void settings_reset(void) {
   memset(&current, 0, sizeof(current));
   theme_apply(&current, &system_themes[0]);
   memcpy(current.prompt, "magnus> ", 9);
-  memcpy(current.language, "ru", 3);
+  memcpy(current.language, "en", 3);
   current.welcome = 1;
   initialized = 1;
 }
@@ -104,7 +104,7 @@ static int assign(SystemSettings *s, const char *key, const char *value) {
     return 1;
   }
   if (!strcmp(key, "language")) {
-    if (strcmp(value, "ru") && strcmp(value, "en"))
+    if (strcmp(value, "en"))
       return 0;
     memcpy(s->language, value, 3);
     return 1;
@@ -151,7 +151,7 @@ typedef struct {
   char key[24], value[64];
 } Property;
 int settings_load(const void *data, size_t bytes) {
-  /* Разбор идёт в локальную копию: повреждённый профиль не меняет настройки. */
+  /* Parse into a local copy so an invalid profile leaves the settings intact. */
   if (!data || !bytes || bytes > 1536)
     return 0;
   const char *input = data;

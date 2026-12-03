@@ -24,17 +24,17 @@ const char *const exceptions[] = {
 }
 extern "C" void interrupts_init() {
     for (unsigned i = 0; i < 256; ++i) gate(i, reinterpret_cast<uintptr_t>(isr_table[i]));
-    /* Отдельные IST для double fault, page fault и NMI. */
+    /* Use separate IST entries for double faults, page faults, and NMIs. */
     idt[8].ist = 1; idt[14].ist = 2; idt[2].ist = 3;
     Descriptor descriptor{sizeof(idt) - 1, reinterpret_cast<uint64_t>(idt)};
     __asm__ volatile("lidt %0" : : "m"(descriptor));
-    /* Перенос IRQ PIC за диапазон исключений процессора. */
+    /* Remap PIC IRQs beyond the CPU exception vectors. */
     outb(0x20, 0x11); io_wait(); outb(0xa0, 0x11); io_wait();
     outb(0x21, 0x20); io_wait(); outb(0xa1, 0x28); io_wait();
     outb(0x21, 4); io_wait(); outb(0xa1, 2); io_wait();
     outb(0x21, 1); io_wait(); outb(0xa1, 1); io_wait();
     outb(0x21, 0xfc); outb(0xa1, 0xff);
-    /* PIT: 100 прерываний в секунду. */
+    /* PIT: 100 interrupts per second. */
     constexpr uint16_t divisor = 1193182 / 100;
     outb(0x43, 0x36); outb(0x40, divisor & 255); outb(0x40, divisor >> 8);
 }

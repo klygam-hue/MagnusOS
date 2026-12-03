@@ -243,7 +243,7 @@ static int build_stack(const char *path, unsigned argc, char **argv, const LxIma
         values[n++] = arguments[i];
     }
     values[n++] = 0;
-    values[n++] = 0; /* argv и пустой envp. */
+    values[n++] = 0; /* argv and an empty envp. */
 #define AUX(key, value)                                                                            \
     do {                                                                                           \
         values[n++] = (key);                                                                       \
@@ -570,7 +570,7 @@ int lx_task_control(unsigned pid, unsigned action, unsigned value) {
 }
 
 void lx_session_end(void) {
-    // Оболочка вызывает при выходе, когда ни один процесс не выполняется.
+    // The shell calls this at sign-out, when no process is running.
     for (unsigned i = 0; i < LX_TASK_SLOTS; ++i) {
         Process *process = &processes[i];
         if (process->state && process->state != LX_EXITED)
@@ -587,8 +587,8 @@ int lx_restart(unsigned pid) {
     if (!process || selected) {
         return -3;
     }
-    /* Сохраняем аргументы до повторного использования записи завершённого
-     * процесса. */
+    /* Preserve arguments before reusing the entry for the exited
+     * process. */
     char buffer[ARGUMENT_BYTES], *argv[12];
     memcpy(buffer, process->arguments, sizeof(buffer));
     for (unsigned i = 0; i < process->argc; ++i) {

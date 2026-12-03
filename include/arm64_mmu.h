@@ -9,7 +9,7 @@
 #define ARM_NORMAL (3ull<<8)
 #define ARM_DEVICE (1ull<<2)
 #define ARM_NOCACHE ((2ull<<2)|(3ull<<8))
-/* Вызывающий код размещает структуру по границе 16 КиБ. */
+/* The caller must align the structure to a 16 KiB boundary. */
 typedef struct { uint64_t table[ARM_TABLES][2048]; unsigned used; } ArmPageMap;
 void arm_map_init(ArmPageMap *map);
 int arm_map_range(ArmPageMap *map,uint64_t address,uint64_t bytes,uint64_t flags);

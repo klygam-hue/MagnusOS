@@ -33,9 +33,9 @@ extern "C" void kernel_main() {
     memory_init();
     platform_fp_init();
     if (!memory_selftest()) panic("Memory self-test failed");
-    network_init(); // Только обнаружение PCI, без DMA и отправки пакетов.
-    audio_init(); // Только discovery; ни звука, ни DMA при загрузке.
-    devices_init(); // Только чтение PCI inventory, без включения неизвестных устройств.
+    network_init(); // Probe PCI without enabling DMA or sending packets.
+    audio_init(); // Probe without starting audio playback or DMA.
+    devices_init(); // Read the PCI inventory without enabling unknown devices.
     av_boot_scan();
     shell_init();
     __asm__ volatile("sti");
@@ -43,12 +43,12 @@ extern "C" void kernel_main() {
         accounts_poll();
         if (accounts_ready()) process_services_poll(0);
         int c;
-        /* Ограниченные партии ввода оставляют время системным службам. */
+        /* Process bounded input batches so system services can run. */
         for (unsigned n=0; n<64 && (c=keyboard_read())>=0; ++n)
             if (!accounts_input(c,0)) shell_input(static_cast<char>(c));
         for (unsigned n=0; n<64 && (c=serial_read())>=0; ++n)
             if (!accounts_input(c,1)) shell_input(static_cast<char>(c));
-        /* PIT разбудит процессор, даже если символ пришёл перед hlt. */
+        /* The PIT wakes the CPU even if a character arrives just before hlt. */
         if (!accounts_ready() || !lx_schedule()) __asm__ volatile("hlt");
     }
 }

@@ -1,14 +1,14 @@
 #include "kernel.h"
 #define PAGE_SIZE 4096u
 #ifdef MAGNUS_ARM64
-/* Только собственный резерв внутри Image, без захвата RAM загрузчика/прошивки. */
+/* Use only the Image's reserved RAM, leaving bootloader and firmware memory alone. */
 #define PAGE_COUNT 256u
 _Alignas(4096) static uint8_t page_pool[PAGE_COUNT * PAGE_SIZE];
 #else
 #define PAGE_COUNT (1024u * 1024u * 1024u / PAGE_SIZE)
 #endif
 #define HEAP_SIZE (128u * 1024u)
-/* Карта BIOS E820, которую сохранил наш загрузчик. */
+/* BIOS E820 memory map saved by the bootloader. */
 typedef struct __attribute__((packed)) { uint64_t base, length; uint32_t type, attrs; } E820;
 static uint8_t usable[PAGE_COUNT / 8], allocated[PAGE_COUNT / 8];
 static uint64_t free_pages, total_pages;
@@ -42,7 +42,7 @@ void memory_init(void) {
         end /= PAGE_SIZE;
         for (unsigned i = (unsigned)start; i < end; ++i) setbit(usable, i, 1);
     }
-    /* При пересечении записей зарезервированная область всегда приоритетнее. */
+    /* Reserved entries take precedence when memory ranges overlap. */
     for (uint32_t e = 0; e < count; ++e) {
         E820 region = entries[e];
         if (region.type == 1 && (region.attrs & 1)) continue;
@@ -95,7 +95,7 @@ int page_free(void *page) {
     return 1;
 }
 #ifndef MAGNUS_ARM64
-/* Смежные страницы нужны для чтения текстур как единого массива. */
+/* Allocate consecutive physical pages as a single range. */
 void *page_alloc_run(unsigned count) {
     if (!count || count > free_pages) return 0;
     unsigned run = 0;
@@ -126,7 +126,7 @@ void *kmalloc(size_t bytes) {
             b->next = next; b->size = bytes;
         }
         b->free = 0;
-        memset(b + 1, 0, b->size); // Новый владелец не получает старые данные.
+        memset(b + 1, 0, b->size); // Clear data left by the previous owner.
         return b + 1;
     }
     return 0;
@@ -136,7 +136,7 @@ void kfree(void *ptr) {
     Block *found = 0;
     for (Block *b = first; b; b = b->next) if (b + 1 == ptr) { found = b; break; }
     if (!found || found->free || found->magic != BLOCK_MAGIC) panic("Invalid heap free");
-    /* volatile не позволяет оптимизатору удалить очистку освобождаемого блока. */
+    /* Volatile stores keep the optimizer from removing the wipe. */
     volatile uint8_t *bytes = (volatile uint8_t *)(found + 1);
     for (size_t i = 0; i < found->size; ++i) bytes[i] = 0;
     found->free = 1;

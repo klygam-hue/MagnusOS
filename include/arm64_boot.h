@@ -18,7 +18,7 @@ int fdt_register(const Fdt *tree, uint32_t node, uint64_t *address, uint64_t *by
 typedef enum { FB_NONE, FB_XRGB8888, FB_XBGR8888, FB_XRGB2101010, FB_RGB565 } FbFormat;
 typedef struct { uint64_t address, bytes; uint32_t width, height, stride; FbFormat format; } BootFramebuffer;
 typedef struct { BootFramebuffer fb; uint64_t uart; char model[128]; unsigned uart_kind; } ArmBoot;
-/* Не трогает MMIO: только проверяет переданные загрузчиком описания. */
+/* Validate bootloader descriptions without accessing MMIO. */
 int arm_boot_discover(const void *blob, size_t available, ArmBoot *out);
 int arm_fb_validate(const BootFramebuffer *fb);
 uint32_t arm_fb_pixel(FbFormat format, uint32_t rgb);

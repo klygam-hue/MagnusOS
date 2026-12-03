@@ -6,7 +6,7 @@
 #include "location.h"
 #include "devices.h"
 #include "graphics.h"
-/* x86-драйверы намеренно не линкуются в ARM64. Ошибка явная, без фиктивного успеха. */
+/* ARM64 excludes x86 drivers. Unsupported driver operations report an error. */
 extern "C" void network_command(unsigned, char **) { console_message("ARM64: Ethernet/Wi-Fi/SIM drivers are not implemented.\n"); }
 extern "C" void router_command(unsigned, char **) { console_message("ARM64: router management requires a working network driver.\n"); }
 extern "C" void mobile_command(unsigned, char **) { console_message("ARM64: modem driver is not implemented.\n"); }

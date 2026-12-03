@@ -1,4 +1,4 @@
-"""Устанавливает переносимые инструменты в tools; права администратора не нужны."""
+"""Install portable build tools in tools without administrator privileges."""
 import hashlib
 import argparse
 import json
@@ -24,7 +24,7 @@ def download(name, url, expected):
         with target.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() == expected:
                 return target
-    print(f'Загрузка {name}...', flush=True)
+    print(f'Downloading {name}...', flush=True)
     partial = target.with_suffix(target.suffix + '.part')
     request = urllib.request.Request(url, headers={'User-Agent':'MagnusOS-setup/0.1'})
     with urllib.request.urlopen(request, timeout=90) as response, partial.open('wb') as output:
@@ -32,7 +32,7 @@ def download(name, url, expected):
     with partial.open('rb') as stream:
         actual = hashlib.file_digest(stream, 'sha256').hexdigest()
     if actual != expected:
-        raise RuntimeError(f'SHA256 не совпадает для {name}: {actual}')
+        raise RuntimeError(f'SHA-256 mismatch for {name}: {actual}')
     partial.replace(target)
     return target
 
@@ -43,7 +43,7 @@ def rust_setup(target_name="x86_64-unknown-none"):
     try:
         rustc = executable('rustc')
     except RuntimeError:
-        # Rustup запускается с локальными CARGO_HOME/RUSTUP_HOME и без изменения PATH.
+        # Run rustup with local CARGO_HOME and RUSTUP_HOME and leave PATH intact.
         url = 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe'
         expected = urllib.request.urlopen(url+'.sha256', timeout=90).read().decode().split()[0]
         installer = download('rustup-init.exe',url,expected)
@@ -55,7 +55,7 @@ def rust_setup(target_name="x86_64-unknown-none"):
         rustc = str(TOOLS/'rustup/toolchains/1.99.1-x86_64-pc-windows-gnu/bin/rustc.exe')
     version = subprocess.check_output([rustc,'--version'],text=True).split()[1]
     if not all(c.isdigit() or c == '.' for c in version):
-        raise RuntimeError('Для автоматической установки target необходим стабильный Rust')
+        raise RuntimeError('Automatic target installation requires a stable Rust toolchain')
     sysroot = TOOLS/'rust-sysroot'
     marker = sysroot/'lib/rustlib'/target_name/'version.txt'
     target = sysroot/'lib/rustlib'/target_name/'lib'
@@ -71,14 +71,14 @@ def rust_setup(target_name="x86_64-unknown-none"):
         shutil.copytree(source/('rust-std-'+target_name)/'lib',sysroot/'lib',dirs_exist_ok=True)
         marker.write_text(version+'\n',encoding='utf-8')
     (TOOLS/'rust-compiler.json').write_text(json.dumps({'path':rustc,'version':version},indent=2)+'\n',encoding='utf-8')
-    print(f'Rust {version}, target {target_name}: готово',flush=True)
+    print(f'Rust {version}, target {target_name}: ready',flush=True)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--arm64',action='store_true',help='Установить также bare-metal Rust target ARM64')
+    parser.add_argument('--arm64',action='store_true',help='Also install the bare-metal ARM64 Rust target')
     args=parser.parse_args()
     if os.name != 'nt':
-        raise RuntimeError('Этот установщик предназначен для Windows. На Linux установите clang, lld, llvm и Rust через менеджер пакетов.')
+        raise RuntimeError('This installer runs on Windows. On Linux, install clang, lld, LLVM, and Rust using your package manager.')
     TOOLS.mkdir(exist_ok=True)
     if not (LLVM/'clang.exe').is_file():
         with zipfile.ZipFile(package('llvm.zip')) as archive:
@@ -87,11 +87,11 @@ def main():
     if args.arm64: rust_setup("aarch64-unknown-none-softfloat")
     for name in ('clang','ld.lld','llvm-objcopy','rustc'):
         print(name+': '+executable(name))
-    print('Инструменты сборки готовы.')
+    print('Build tools are ready.')
 
 if __name__=='__main__':
     try: main()
     except Exception as error:
-        print(f'Ошибка подготовки: {error}',file=sys.stderr)
+        print(f'Setup failed: {error}',file=sys.stderr)
         sys.exit(1)
 

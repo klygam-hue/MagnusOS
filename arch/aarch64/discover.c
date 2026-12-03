@@ -34,7 +34,7 @@ int arm_boot_discover(const void *blob,size_t available,ArmBoot *out) {
     if(!fdt_open(&t,blob,available)) return 0;
     fdt_string(&t,t.begin,"model",out->model,sizeof(out->model));
     uint32_t chosen=fdt_find(&t,"/chosen");
-    /* m1n1 переименовывает framebuffer в framebuffer@<address>. */
+    /* m1n1 names the framebuffer node framebuffer@<address>. */
     for(uint32_t p=t.begin;p<t.end;) {
         const uint8_t *q=t.data+p;
         uint32_t token=(uint32_t)q[0]<<24|(uint32_t)q[1]<<16|(uint32_t)q[2]<<8|q[3];
@@ -64,7 +64,7 @@ int arm_boot_discover(const void *blob,size_t available,ArmBoot *out) {
         }
         uint32_t uart=fdt_find(&t,path); uint64_t a,n;
         if(uart!=FDT_NONE && enabled(&t,uart) && fdt_register(&t,uart,&a,&n) && a && !(a&3) && a<(1ull<<47) && n>=0x100 && n<=0x10000 && a<=(1ull<<47)-n) {
-            /* Только уже настроенный загрузчиком UART: не меняем clock/pinmux/baud. */
+            /* Use only the bootloader-configured UART and preserve its clock, pin mux, and baud rate. */
             if(fdt_compatible(&t,uart,"apple,s5l-uart")) out->uart_kind=1;
             else if(fdt_compatible(&t,uart,"arm,pl011")) out->uart_kind=2;
             if(out->uart_kind) out->uart=a;

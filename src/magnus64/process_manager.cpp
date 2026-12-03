@@ -139,7 +139,7 @@ void show_list() {
         say("No user process records.");
 }
 
-/* Используем штатные команды драйверов, включая их проверки и остановку DMA. */
+/* Reuse driver commands, including their validation and DMA shutdown behavior. */
 void service_call(void (*command)(unsigned, char **), const char *name, const char *operation,
                   unsigned argc = 0, char **argv = nullptr) {
     char *args[12] = {const_cast<char *>(name), const_cast<char *>(operation)};

@@ -20,7 +20,7 @@ void cursor() {
 void serial_raw(char c) {
   if (!serial_ok)
     return;
-  /* Ограничение ожидания сохраняет работоспособность без COM-порта. */
+  /* Bound the wait so the console stays responsive without a COM port. */
   for (unsigned i = 0; i < 100000; ++i) {
     if (inb(0x3fd) & 0x20) {
       outb(0x3f8, static_cast<uint8_t>(c));
@@ -121,7 +121,7 @@ extern "C" void console_putc(char c) {
   terminal_decode(&decoder, static_cast<uint8_t>(c), codepoint, nullptr);
 }
 extern "C" void console_write(const char *s) {
-  /* Четыре операции с портами курсора на строку вместо каждой буквы. */
+  /* Update the cursor ports once per line instead of once per character. */
   if (!s)
     return;
   bool was_batching = batching;
@@ -158,12 +158,12 @@ extern "C" void console_reconfigure(uint8_t previous_text,uint8_t previous_accen
   color=settings_text_color();
   if(fb_console_active()) { fb_console_restyle(previous_text,previous_accent); return; }
   const auto *s=settings_get();
-  /* Bit 7 атрибута выбирает яркий фон, а не аппаратное мигание. */
+  /* Attribute bit 7 selects a bright background. */
   (void)inb(0x3da); outb(0x3c0,0x10);
   uint8_t mode=inb(0x3c1);
   outb(0x3c0,uint8_t(mode&~0x88u));
   (void)inb(0x3da); outb(0x3c0,0x14); outb(0x3c0,0);
-  /* Индексы VGA связываются с новой RGB-палитрой. */
+  /* Map VGA indices to the new RGB palette. */
   for(unsigned i=0;i<16;++i) {
     (void)inb(0x3da); outb(0x3c0,uint8_t(i)); outb(0x3c0,uint8_t(i));
     outb(0x3c8,uint8_t(i)); outb(0x3c9,uint8_t((s->palette[i]>>18)&63));

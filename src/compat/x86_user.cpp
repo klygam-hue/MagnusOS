@@ -52,7 +52,7 @@ bool valid_return(uint64_t rip, uint64_t rsp) {
     return rip >= LX_LOW && rip < LX_HIGH && rsp < (1ull << 47);
 }
 uint64_t user_flags(uint64_t flags) {
-    return (flags & 0x250dd5) | 0x202; // Пользовательские флаги и включённый IF.
+    return (flags & 0x250dd5) | 0x202; // Preserve user flags and enable IF.
 }
 uint64_t permissions(unsigned flags) {
     uint64_t value = 4;
@@ -108,7 +108,7 @@ extern "C" int lx_arch_map(uint64_t address, void *physical, unsigned flags) {
         if (!tables[index]) {
             return 0;
         }
-        /* Сохраняем supervisor identity map в свободных элементах PDE. */
+        /* Preserve supervisor identity mappings in unused PDEs. */
         for (unsigned i = 0; i < 512; ++i) {
             tables[index][i] = (uint64_t(index) * 0x200000 + uint64_t(i) * 4096) | 3 | (1ull << 63);
         }
@@ -200,7 +200,7 @@ extern "C" void lx_x86_irq_return(InterruptFrame *frame, int timer) {
         return;
     __asm__ volatile("mov %0,%%cr3" ::"r"(lx_kernel_cr3) : "memory");
     lx_tick();
-    /* Обработчик выполняется с IF=0. Кадр и FPU сохраняются до смены задачи. */
+    /* The handler runs with IF=0. Save the frame and FPU state before switching tasks. */
     current->frame = *frame;
     current->segments = read_segments();
     __asm__ volatile("fxsave64 %0" : "=m"(current->fp)::"memory");

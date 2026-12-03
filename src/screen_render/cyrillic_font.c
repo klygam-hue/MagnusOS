@@ -1,6 +1,6 @@
 #include "terminal_text.h"
-/* Собственные простые растровые глифы 8x8, удвоенные по вертикали до 8x16.
-   Порядок: А..Я, а..я, Ё, ё. Латинский BIOS-шрифт не изменяется. */
+/* Custom 8x8 bitmap glyphs scaled vertically to 8x16.
+   Order: Cyrillic uppercase, lowercase, and uppercase and lowercase Yo. Preserve the BIOS Latin font. */
 static const uint8_t glyphs[66][8] = {
     {0x18, 0x24, 0x42, 0x7e, 0x42, 0x42, 0x42, 0},
     {0x7e, 0x40, 0x40, 0x7c, 0x42, 0x42, 0x7c, 0},

@@ -6,7 +6,7 @@ extern "C" uint64_t page_directory[];
 extern "C" uint64_t pdpt[];
 alignas(4096) uint64_t display_directory[512];
 extern "C" char __text_start[], __text_end[], __ro_start[], __ro_end[], stack_guard[], stack_top[];
-/* Каждый аварийный стек имеет собственную непредставленную нижнюю страницу. */
+/* Each emergency stack has its own unmapped lower guard page. */
 alignas(4096) uint8_t fault_stacks[3][12288];
 struct __attribute__((packed)) TSS {
     uint32_t reserved0; uint64_t rsp[3]; uint64_t reserved1;
@@ -23,7 +23,7 @@ extern "C" void protection_init() {
     uint32_t a,b,c,d;
     __asm__ volatile("cpuid" : "=a"(a),"=b"(b),"=c"(c),"=d"(d) : "a"(0x80000001),"c"(0));
     if (!(d & (1u << 20))) panic("CPU requires NX support");
-    /* Сначала разрешаем NXE, затем помещаем NX в таблицы страниц. */
+    /* Enable NXE before setting NX bits in the page tables. */
     __asm__ volatile("rdmsr" : "=a"(a),"=d"(d) : "c"(0xc0000080));
     a |= 1u << 11;
     __asm__ volatile("wrmsr" : : "a"(a),"d"(d),"c"(0xc0000080) : "memory");
@@ -41,7 +41,7 @@ extern "C" void protection_init() {
         tss.ist[i] = reinterpret_cast<uintptr_t>(fault_stacks[i]+12288);
     }
     tss.rsp[0] = reinterpret_cast<uintptr_t>(stack_top);
-    tss.iomap = sizeof(TSS); // Нет разрешений I/O для будущего ring 3.
+    tss.iomap = sizeof(TSS); // Grant no I/O permissions to ring 3.
     uintptr_t base = reinterpret_cast<uintptr_t>(&tss);
     gdt[1]=0x00af9a000000ffff; gdt[2]=0x00cf92000000ffff;
     gdt[3]=0x00affa000000ffff; gdt[4]=0x00cff2000000ffff;
@@ -55,7 +55,7 @@ extern "C" void protection_init() {
     for (unsigned i=1; i<512; ++i) page_directory[i] |= nx;
     uintptr_t cr0, cr3;
     __asm__ volatile("mov %%cr0,%0" : "=r"(cr0));
-    cr0 |= 1u << 16; // WP действует и в ring 0.
+    cr0 |= 1u << 16; // Enforce write protection in ring 0.
     __asm__ volatile("mov %0,%%cr0" : : "r"(cr0) : "memory");
     __asm__ volatile("mov %%cr3,%0" : "=r"(cr3));
     __asm__ volatile("mov %0,%%cr3" : : "r"(cr3) : "memory");

@@ -16,7 +16,7 @@ typedef struct {
 extern const BootAccount boot_accounts[];
 extern const size_t boot_account_count;
 void accounts_start(void);
-/* Возвращает ненулевое значение, если событие обработано до оболочки и рабочего стола. */
+/* Return nonzero if authentication consumed the input before it reached the shell. */
 int accounts_input(int key, int serial);
 void accounts_poll(void);
 int accounts_ready(void);

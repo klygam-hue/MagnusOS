@@ -5,8 +5,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Портовый I/O отделён от алгоритма: host-тесты не выполняют привилегированных
- * инструкций. */
+/* Port I/O is separate from the algorithm so host tests can run without privileged
+ * instructions. */
 typedef struct {
   void *context;
   uint8_t (*read8)(void *, uint16_t);
@@ -48,7 +48,7 @@ int ac97_start(Ac97 *s);
 void ac97_poll(Ac97 *s);
 void ac97_stop(Ac97 *s);
 int ac97_mute(Ac97 *s, int muted);
-/* Клеящий код ядра: PCI discovery и DMA ниже 4 ГиБ. */
+/* Kernel integration for PCI discovery and DMA below 4 GiB. */
 void audio_hw_probe(void);
 int audio_hw_present(void);
 unsigned audio_hw_hda_count(void);

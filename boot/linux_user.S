@@ -13,7 +13,7 @@ lx_x86_switch:
     mov [rip+saved_kernel_rsp],rsp
     mov [rip+user_cr3],rdi
     mov cr3,rdi
-    /* rsi указывает на сохранённый кадр в supervisor-памяти. */
+    /* RSI points to the saved frame in supervisor memory. */
     mov rsp,rsi
     pop r15
     pop r14
@@ -85,7 +85,7 @@ lx_x86_syscall_entry:
     sti
     call lx_x86_dispatch
     cli
-    /*возврат содержит только RIP/RFLAGS/RSP сохранённые CPU. */
+    /*The return frame contains only the RIP, RFLAGS, and RSP saved by the CPU. */
     mov rax,[rsp+120]
     mov rcx,[rsp+128]
     mov rdx,[rsp+136]

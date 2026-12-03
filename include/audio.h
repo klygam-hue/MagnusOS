@@ -8,7 +8,7 @@ extern "C" {
 #define AUDIO_RATE 48000u
 #define AUDIO_VOICES 4u
 #define AUDIO_BLOCK_FRAMES 1024u
-/* PCM WAV: view ссылается на буфер вызывающего кода. Движок не владеет view. */
+/* PCM WAV: the view borrows the caller's buffer. */
 typedef struct {
   const uint8_t *data;
   uint32_t frames, rate;
@@ -34,7 +34,7 @@ int audio_mixer_wav(AudioMixer *m, const AudioWav *wav, unsigned volume);
 size_t audio_mixer_render(AudioMixer *m, int16_t *stereo, size_t frames);
 int audio_mixer_active(const AudioMixer *m);
 void audio_mixer_stop(AudioMixer *m);
-/* Обёртка ядра копирует WAV в собственную память до возврата. */
+/* The kernel wrapper copies WAV data into its own memory before returning. */
 void audio_init(void);
 void audio_poll(void);
 void audio_stop(void);

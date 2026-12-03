@@ -11,7 +11,7 @@ void enqueue(uint8_t key) {
 const char normal[] = "\0\x1b" "1234567890-=\b\tqwertyuiop[]\n\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ";
 const char shifted[] = "\0\x1b" "!@#$%^&*()_+\b\tQWERTYUIOP{}\n\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
 }
-/* Вызывается только обработчиком IRQ1; очередь читает основной цикл. */
+/* Only the IRQ1 handler writes to the queue. The kernel loop reads from it. */
 extern "C" void keyboard_irq() {
     uint8_t status = inb(0x64);
     if (!(status & 1)) return;

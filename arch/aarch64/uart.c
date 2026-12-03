@@ -1,5 +1,5 @@
 #include "arm64_boot.h"
-/* Без pinmux, DMA и смены baud. Используем лишь выбранный загрузчиком stdout. */
+/* Use the bootloader-selected stdout without changing the pin mux or baud rate or enabling DMA. */
 static uint32_t read_reg(unsigned offset) {
     uint32_t value=*(volatile uint32_t *)(uintptr_t)(arm_boot.uart+offset);
     __asm__ volatile("dmb oshld":::"memory"); return value;

@@ -1,4 +1,4 @@
-"""Управление профилями, которые сборка MagnusOS записывает в загрузочный образ."""
+"""Manage account profiles embedded in the MagnusOS boot image."""
 import argparse
 import getpass
 import hashlib
@@ -20,21 +20,21 @@ NAME = re.compile(r'[a-z][a-z0-9_-]{0,23}')
 
 def validate(rows):
     if not isinstance(rows, list) or len(rows) > 8:
-        raise ValueError('Допускается до 8 учётных записей')
+        raise ValueError('Up to 8 accounts are supported')
     names, salts = set(), set()
     for row in rows:
         if (not isinstance(row, dict) or set(row) != {'name', 'role', 'salt', 'verifier'} or
                 any(not isinstance(value, str) for value in row.values())):
-            raise ValueError('Неверная запись профиля')
+            raise ValueError('Invalid account profile entry')
         name, salt = row['name'], row['salt']
         if (not NAME.fullmatch(name) or row['role'] not in ('admin', 'user') or
                 not re.fullmatch('[0-9a-f]{32}', salt) or
                 not re.fullmatch('[0-9a-f]{64}', row['verifier']) or name in names or salt in salts):
-            raise ValueError('Неверная или повторяющаяся учётная запись')
+            raise ValueError('Invalid or duplicate account')
         names.add(name)
         salts.add(salt)
     if rows and not any(row['role'] == 'admin' for row in rows):
-        raise ValueError('В профиле должна остаться минимум одна запись администратора')
+        raise ValueError('The profile must retain at least one administrator')
     return rows
 
 
@@ -61,11 +61,11 @@ def generate(output, path=PROFILE):
 def new_verifier(name, role):
     with warnings.catch_warnings():
         warnings.simplefilter('error', getpass.GetPassWarning)
-        password = getpass.getpass('Новый пароль: ')
+        password = getpass.getpass('New password: ')
         if (not 15 <= len(password) <= 96 or not all(' ' <= char <= '~' for char in password)):
-            raise ValueError('Нужны от 15 до 96 печатных символов ASCII')
-        if password != getpass.getpass('Повтори пароль: '):
-            raise ValueError('Пароли не совпадают')
+            raise ValueError('Use 15 to 96 printable ASCII characters')
+        if password != getpass.getpass('Repeat password: '):
+            raise ValueError('Passwords do not match')
     salt = secrets.token_bytes(16)
     verifier = hashlib.pbkdf2_hmac('sha256', password.encode('ascii'), salt, ROUNDS)
     return {'name': name, 'role': role, 'salt': salt.hex(), 'verifier': verifier.hex()}
@@ -80,7 +80,7 @@ def save(path, rows, original):
     try:
         current = load(path) if path.exists() else []
         if current != original:
-            raise ValueError('Профиль изменился во время ввода. Повтори операцию.')
+            raise ValueError('The profile changed while you were entering input. Please try again.')
         with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', encoding='utf-8', delete=False) as output:
             pending = Path(output.name)
             json.dump(rows, output, indent=2)
@@ -110,20 +110,20 @@ def main():
                 print(row['name'], row['role'])
             return
         if not NAME.fullmatch(args.name):
-            raise ValueError('Имя должно начинаться с a–z и содержать до 24 символов a–z, 0–9, _ или -')
+            raise ValueError('Start the name with a lowercase ASCII letter and use up to 24 characters from a-z, 0-9, underscore, or hyphen')
         new = [row for row in rows if row['name'] != args.name]
         if args.command == 'set':
             if len(new) >= 8 or args.role == 'user' and not any(row['role'] == 'admin' for row in new):
-                raise ValueError('Проверь предел в 8 записей и наличие администратора')
+                raise ValueError('Check the 8-account limit and make sure an administrator remains')
             new.append(new_verifier(args.name, args.role))
         elif len(new) == len(rows):
-            raise ValueError('Учётная запись не найдена')
+            raise ValueError('Account not found')
         elif not any(row['role'] == 'admin' for row in new):
-            raise ValueError('Нельзя удалить последнего администратора')
+            raise ValueError('The last administrator cannot be removed')
         save(args.file, new, rows)
-        print(f'Профиль записан в {args.file}. Для применения пересобери загрузочный образ.')
+        print(f'Profile saved to {args.file}. Rebuild the boot image to apply the changes.')
     except (OSError, ValueError, EOFError, getpass.GetPassWarning) as error:
-        parser.exit(1, f'Ошибка профиля пользователей: {error}\n')
+        parser.exit(1, f'Account profile error: {error}\n')
 
 
 if __name__ == '__main__':

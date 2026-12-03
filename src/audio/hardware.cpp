@@ -1,6 +1,6 @@
 #include "ac97.h"
 #include "kernel.h"
-/* PCI I/O backend Intel ICH AC'97. HDA/USB/HDMI здесь не имитируются. */
+/* PCI I/O backend for Intel ICH AC'97. HDA, USB, and HDMI are unsupported here. */
 namespace {
 Ac97 controller{};
 uint8_t bus, slot, function;
@@ -58,7 +58,7 @@ bool id(uint16_t device) {
 }
 } // namespace
 extern "C" void audio_hw_probe() {
-  /* Ничего не сбрасываем и не включаем при старте ОС. */
+  /* Leave the hardware state untouched at boot. */
   for (unsigned b = 0; b < 256; ++b)
     for (unsigned d = 0; d < 32; ++d) {
       if ((pci(b, d, 0, 0) & 65535) == 65535)

@@ -1,4 +1,4 @@
-"""Проверяет локальную базу SHA-256. Обновление не требует сети при сборке."""
+"""Validate the local SHA-256 signature database without network access."""
 import hashlib
 import json
 from pathlib import Path
@@ -12,18 +12,18 @@ EICAR = bytes.fromhex('275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf
 def rules(path=ROOT / 'config/antivirus.json'):
     entries = json.loads(Path(path).read_text(encoding='utf-8'))
     if not isinstance(entries, list) or len(entries) > 256:
-        raise ValueError('База антивируса допускает до 256 записей')
+        raise ValueError('The signature database supports up to 256 entries')
     result = {hashlib.sha256(SELF_TEST).digest(): 'MagnusOS-AV-Test'}
     for row in entries:
         if not isinstance(row, dict):
-            raise ValueError('Запись антивируса должна быть объектом')
+            raise ValueError('Each signature entry must be an object')
         name, digest = row.get('name'), row.get('sha256')
         if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9 ._/-]{1,48}', name) or
                 not isinstance(digest, str) or not re.fullmatch(r'[0-9A-Fa-f]{64}', digest)):
-            raise ValueError('Неверное имя или SHA-256 в базе антивируса')
+            raise ValueError('Invalid name or SHA-256 in the signature database')
         key = bytes.fromhex(digest)
         if key in result or key == EICAR:
-            raise ValueError('Повтор SHA-256 в базе антивируса')
+            raise ValueError('Duplicate SHA-256 in the signature database')
         result[key] = name
     return result
 

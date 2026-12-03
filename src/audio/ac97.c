@@ -42,14 +42,14 @@ int ac97_prepare(Ac97 *s, const Ac97IO *io, uint16_t nam, uint16_t nabm,
     s->buffers[i] = buffers[i];
     s->buffer_phys[i] = phys[i];
   }
-  s->io.write8(s->io.context, nabm + 0x1b, 0); // Выключаем только PCM out.
-  s->io.write8(s->io.context, nabm + 0x0b, 0); // Не разрешаем PCM capture.
+  s->io.write8(s->io.context, nabm + 0x1b, 0); // Disable PCM output only.
+  s->io.write8(s->io.context, nabm + 0x0b, 0); // Leave PCM capture disabled.
   s->io.write8(s->io.context, nabm + 0x2b,
-               0); // Не разрешаем microphone capture.
+               0); // Leave microphone capture disabled.
   s->io.write32(
       s->io.context, nabm + 0x2c,
       (s->io.read32(s->io.context, nabm + 0x2c) | 2u) &
-          ~((15u << 20) | 0x7du)); // Stereo PCM16, без resume IRQ/warm reset.
+          ~((15u << 20) | 0x7du)); // Stereo PCM16 with resume IRQs and warm reset disabled.
   unsigned wait = 0;
   for (; wait < 100000; ++wait)
     if (s->io.read32(s->io.context, nabm + 0x30) & 0x100)
@@ -62,7 +62,7 @@ int ac97_prepare(Ac97 *s, const Ac97IO *io, uint16_t nam, uint16_t nabm,
   if (!codec(s, 0, 0, 1, 0) || !codec(s, 0x26, 0, 1, 0) ||
       !codec(s, 0x2a, 0, 0, &value))
     return 0;
-  /* VRA выключена: фиксированные PCM16 stereo 48 кГц на основном DAC. */
+  /* Disable VRA. The main DAC uses fixed 48 kHz stereo PCM16. */
   if (!codec(s, 0x2a, (uint16_t)(value & ~3u), 1, 0) ||
       !codec(s, 0x02, 0x8000, 1, 0) || !codec(s, 0x18, 0x8000, 1, 0))
     return 0;
@@ -92,7 +92,7 @@ void ac97_stop(Ac97 *s) {
   s->io.write8(s->io.context, s->nabm + 0x1b, 0);
   s->running = 0;
   (void)ac97_mute(s, 1);
-  /* Не освобождаем и не переиспользуем DMA-память после stop. */
+  /* Keep DMA memory reserved after stopping playback. */
 }
 static void fill(Ac97 *s, unsigned index) {
   unsigned buffer = index % 4;
@@ -101,7 +101,7 @@ static void fill(Ac97 *s, unsigned index) {
   s->silent = consumed ? 0 : s->silent + 1;
   s->ring[index].address = s->buffer_phys[buffer];
   s->ring[index].control =
-      AUDIO_BLOCK_FRAMES * 2; // Количество 16-битных samples, не байтов.
+      AUDIO_BLOCK_FRAMES * 2; // Count 16-bit samples rather than bytes.
 }
 int ac97_start(Ac97 *s) {
   if (!s || !s->ready || s->running)
@@ -141,7 +141,7 @@ void ac97_poll(Ac97 *s) {
     ac97_stop(s);
     return;
   }
-  /* Не продолжаем проигрывать старую память после underrun. */
+  /* Do not replay stale DMA data after an underrun. */
   if ((status & 3) == 3) {
     s->error = AC97_UNDERRUN;
     ac97_stop(s);

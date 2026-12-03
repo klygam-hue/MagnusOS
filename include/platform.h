@@ -4,7 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Оболочка не должна исполнять инструкции другой архитектуры. */
+/* Keep architecture-specific instructions out of the shell. */
 void platform_cpu(void);
 void platform_version(void);
 void platform_uptime(void);

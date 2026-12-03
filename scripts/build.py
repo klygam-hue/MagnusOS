@@ -1,4 +1,4 @@
-"""Сборка ELF и загрузочного BIOS-образа без WSL, make и сторонних Python-пакетов."""
+"""Build the ELF kernel and bootable BIOS image without WSL, make, or third-party Python packages."""
 import argparse
 import hashlib
 import json
@@ -8,7 +8,6 @@ import subprocess
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import ROOT, TOOLS, executable, run
-from localization import generate as generate_i18n
 from initfs import generate as generate_initfs
 from system_settings import generate as generate_settings
 from antivirus_catalog import generate as generate_antivirus
@@ -18,7 +17,7 @@ from user_profiles import generate as generate_accounts, PROFILE as ACCOUNTS_PRO
 BUILD = ROOT / "build"
 
 def interrupt_source():
-    # Исключения с аппаратным error code не требуют дополнительного push 0.
+    # Exceptions with a hardware error code do not need an extra push 0.
     errors = {8, 10, 11, 12, 13, 14, 17, 21, 29, 30}
     lines = ['.intel_syntax noprefix', '.text', '.extern interrupt_dispatch']
     for vector in range(256):
@@ -28,7 +27,7 @@ def interrupt_source():
         lines += [f'push {vector}', 'jmp isr_common']
     regs = 'rax rbx rcx rdx rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15'.split()
     lines += ['isr_common:', 'cld'] + [f'push {r}' for r in regs]
-    # Сохраняем исходный стек и соблюдаем выравнивание SysV ABI перед call.
+    # Preserve the original stack and ensure SysV ABI alignment before call.
     lines += ['mov rdi, rsp', 'mov rbx, rsp', 'and rsp, -16', 'call interrupt_dispatch', 'mov rsp, rbx']
     lines += [f'pop {r}' for r in reversed(regs)]
     lines += ['add rsp, 16', 'iretq', '.section .rodata', '.global isr_table', 'isr_table:']
@@ -37,14 +36,14 @@ def interrupt_source():
     return '\n'.join(lines) + '\n'
 
 def rust_flags(rustc, target="x86_64-unknown-none"):
-    # Отдельный sysroot позволяет не менять установленный Rust пользователя.
+    # Use a separate sysroot to leave the user's Rust toolchain intact.
     sysroot = TOOLS / "rust-sysroot"
     if (sysroot / "lib/rustlib" / target / "lib").is_dir():
         marker = sysroot / 'lib/rustlib' / target / 'version.txt'
-        if not marker.is_file(): marker = sysroot / 'version.txt' # Совместимость со старым setup.
+        if not marker.is_file(): marker = sysroot / 'version.txt' # Support older setup versions.
         version = subprocess.check_output([rustc, '--version'], text=True).split()[1]
         if not marker.is_file() or marker.read_text().strip() != version:
-            raise RuntimeError('Версия локального Rust-target устарела. Выполните .\\setup.ps1.')
+            raise RuntimeError('The local Rust target is out of date. Run .\\setup.ps1.')
         return ['--sysroot', str(sysroot)]
     return []
 
@@ -54,8 +53,6 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
     clang, linker, objcopy, rustc = [executable(x) for x in ('clang','ld.lld','llvm-objcopy','rustc')]
     generated = build_dir / 'interrupt_stubs.S'
     generated.write_text(interrupt_source(), encoding='utf-8')
-    catalog=build_dir/'i18n_catalog.c'
-    generate_i18n(catalog)
     antivirus = build_dir/'antivirus_catalog.c'; generate_antivirus(antivirus)
     config=build_dir/'system_config.c'; generate_settings(config,settings_path)
     accounts=build_dir/'boot_accounts.c'; profile_count=generate_accounts(accounts, None if hyper_v else accounts_path)
@@ -73,7 +70,7 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
     release_source = build_dir/'release_versions.c'; generate_versions(release_source, versions)
     generate_catalog(build_dir/'updates.muc', 1, versions, inventory)
     sources = [ROOT/'boot/entry.S',ROOT/'boot/video16.S',
-               ROOT/'boot/linux_user.S', generated, catalog,initfs,config,accounts,antivirus,release_source]
+               ROOT/'boot/linux_user.S', generated, initfs,config,accounts,antivirus,release_source]
     sources += sorted((ROOT/'src').rglob('*.c')) + sorted((ROOT/'src').rglob('*.cpp'))
     objects = []
     for index, source in enumerate(sources):
@@ -98,7 +95,7 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
     kernel = binary.read_bytes()
     sectors = (len(kernel) + 511) // 512
     if not kernel or sectors > 896:
-        raise RuntimeError('Ядро не помещается в область загрузки BIOS 0x10000..0x80000')
+        raise RuntimeError('The kernel exceeds the BIOS load area 0x10000..0x80000')
     bios_flags = ['-DMAGNUS_HYPERV'] if hyper_v else []
     run([clang, '--target=i386-unknown-none-elf', '-c', '-x', 'assembler-with-cpp',
          f'-DKERNEL_SECTORS={sectors}', *bios_flags,
@@ -107,7 +104,7 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
          '-o', build_dir/'boot.bin', build_dir/'bios.o'])
     boot = (build_dir/'boot.bin').read_bytes()
     if len(boot) != 512 or boot[510:] != b'\x55\xaa':
-        raise RuntimeError('Неверный размер или сигнатура загрузочного сектора')
+        raise RuntimeError('Invalid boot sector size or signature')
     image = boot + kernel.ljust(sectors * 512, b'\0')
     image = image.ljust(16 * 1024 * 1024, b'\0')
     (build_dir/'MagnusOS.img').write_bytes(image)
@@ -128,7 +125,7 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
         manifest['virtualization_profile'] = 'hyper-v-gen1-vga'
         manifest['serial_console_protocol'] = 1
     (build_dir/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
-    print(f"\nГотово: {build_dir/'MagnusOS.img'}\nЯдро: {len(kernel)} байт, {sectors} секторов.")
+    print(f"\nBuilt: {build_dir/'MagnusOS.img'}\nKernel: {len(kernel)} bytes, {sectors} sectors.")
 
 if __name__ == '__main__':
     try:
@@ -137,10 +134,10 @@ if __name__ == '__main__':
         parser.add_argument('--settings',type=Path,default=ROOT/'config/system.json')
         parser.add_argument('--accounts',type=Path,default=ACCOUNTS_PROFILE)
         parser.add_argument('--hyper-v', action='store_true',
-                            help='Образ Hyper-V Gen 1 с VGA и без встроенных аккаунтов')
+                            help='Build a Hyper-V Generation 1 image with VGA and no embedded accounts')
         args=parser.parse_args()
         build(args.initfs if args.initfs.is_file() else None,args.settings,args.accounts,hyper_v=args.hyper_v)
     except (RuntimeError,ValueError,OSError,subprocess.CalledProcessError) as error:
-        print(f'Ошибка сборки: {error}', file=sys.stderr)
+        print(f'Build failed: {error}', file=sys.stderr)
         sys.exit(1)
 

@@ -1,8 +1,8 @@
 #include "kernel.h"
 #include "net.h"
-/* Ограниченный стек Ethernet/ARP/IPv4/ICMP/DHCP. TCP, TLS, IPv6 и сокетов пока
-   нет. Не доверяем размерам из сети; фрагменты, IP options, VLAN и чужие пакеты
-   отбрасываем. */
+/* Limited Ethernet, ARP, IPv4, ICMP, and DHCP stack.
+   Validate network lengths and reject fragments, IP options, VLANs,
+   and packets addressed to other hosts. */
 static uint16_t r16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
 static uint32_t r32(const uint8_t *p) {
   return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
@@ -249,7 +249,7 @@ static int dhcp_send(NetState *s, uint8_t type) {
   w16(p + 24, net_checksum(p + 14, 20));
   w16(p + 34, 68);
   w16(p + 36, 67);
-  w16(p + 38, 316); // UDP checksum 0 разрешён IPv4.
+  w16(p + 38, 316); // IPv4 permits a zero UDP checksum.
   uint8_t *b = p + 42;
   b[0] = 1;
   b[1] = 1;
@@ -444,8 +444,8 @@ void net_receive(NetState *s, const uint8_t *p, size_t n, uint64_t ticks) {
     if (!sender_mac)
       goto drop;
     int observed = 0;
-    /* Наблюдения не изменяют кэш next-hop и не считаются доверенной
-     * идентичностью. */
+    /* Observations neither modify the next-hop cache nor establish
+     * a trusted identity. */
     if (op == 1 ||
         (op == 2 && r32(p + 38) == s->config.ip && !memcmp(p + 32, s->mac, 6)))
       observed = learn_neighbor(s, sender, p + 22, ticks);
@@ -493,7 +493,7 @@ void net_receive(NetState *s, const uint8_t *p, size_t n, uint64_t ticks) {
   if (!s->config.ip || destination != s->config.ip || ip[9] != 1 ||
       length < 8 || net_checksum(payload, length))
     goto drop;
-  /* По умолчанию не отвечаем на входящие echo: никакого открытого сервиса. */
+  /* Ignore incoming echo requests by default. */
   if (s->ping_pending == 2 && ticks < s->ping_deadline && length == 16 &&
       !memcmp(payload + 8, "MagnusOS", 8) && payload[0] == 0 &&
       payload[1] == 0 && r32(ip + 12) == s->ping_target &&
@@ -521,7 +521,7 @@ void net_tick(NetState *s, uint64_t ticks) {
     s->dhcp = 0;
     s->config = (NetConfig){0};
   }
-  /* До реализации renew прекращаем использовать адрес по окончании аренды. */
+  /* Stop using the address when its lease expires. Renewal is not implemented. */
   if (s->dhcp == 3 && ticks >= s->lease_until) {
     net_forget_neighbors(s);
     s->config = (NetConfig){0};

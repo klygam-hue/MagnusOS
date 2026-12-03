@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* IPv4 хранится как число a<<24|b<<16|c<<8|d, независимо от endian CPU. */
+/* Store IPv4 addresses numerically as a<<24|b<<16|c<<8|d on all CPU byte orders. */
 typedef int (*NetSend)(void *, const uint8_t *, size_t);
 typedef int (*NetUdpReceive)(void *, uint32_t, uint16_t, uint16_t, const uint8_t *, size_t);
 typedef struct {
@@ -58,7 +58,7 @@ void net_scan_stop(NetState *s);
 void net_forget_neighbors(NetState *s);
 int net_udp_send_local(NetState *s, uint32_t target, uint16_t source, uint16_t dest,
                        const uint8_t *data, size_t bytes);
-/* Драйверы вызываются только из основного цикла ядра; IRQ не используется. */
+/* The kernel loop polls these drivers. */
 void network_init(void);
 void network_poll(void);
 void network_command(unsigned argc, char **argv);

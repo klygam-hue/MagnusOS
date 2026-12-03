@@ -1,4 +1,4 @@
-"""Версии компонентов и двоичный каталог для проверки обновлений в MagnusOS."""
+"""Manage component versions and generate the binary MagnusOS update catalog."""
 import hashlib
 import json
 from pathlib import Path
@@ -14,10 +14,10 @@ CATALOG_SIZE = HEADER.size + LIMIT * RECORD.size
 
 def version(text):
     if not isinstance(text, str) or not re.fullmatch(r'\d{1,5}\.\d{1,5}\.\d{1,5}', text, re.ASCII):
-        raise ValueError('Версия должна иметь вид 1.2.3')
+        raise ValueError('Use the version format 1.2.3')
     result = tuple(map(int, text.split('.')))
     if max(result) > 65535 or not any(result):
-        raise ValueError('Версия должна быть от 0.0.1 до 65535.65535.65535')
+        raise ValueError('The version must be between 0.0.1 and 65535.65535.65535')
     return result
 
 
@@ -38,6 +38,6 @@ def generate_catalog(destination, architecture, versions, entries):
         if data.startswith(b'\x7fELF'):
             records.append(RECORD.pack(3, 0, *ver, hashlib.sha256(data).digest(), path.encode('ascii')))
     if len(records) > LIMIT:
-        raise ValueError('Каталог содержит слишком много программ')
+        raise ValueError('The catalog contains too many programs')
     data = HEADER.pack(b'MUC1', architecture, 0, len(records)) + b''.join(records)
     Path(destination).write_bytes(data.ljust(CATALOG_SIZE, b'\0'))

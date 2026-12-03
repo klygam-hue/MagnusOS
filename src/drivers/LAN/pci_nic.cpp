@@ -1,9 +1,9 @@
 #include "kernel.h"
 #include "nic.h"
-/* PCI configuration mechanism #1. Два отдельных аппаратных backend:
-   Intel 82540EM/82545EM и экспериментальный базовый RTL8168/8111 (не весь
-   r8169). PHY firmware, MSI, power management и ревизионные quirk пока не
-   реализованы. */
+/* PCI configuration mechanism #1. Two separate hardware backends:
+   Intel 82540EM/82545EM and experimental basic RTL8168/8111 support.
+   PHY firmware, MSI, power management, and revision-specific quirks
+   are not implemented. */
 namespace {
 NicInfo info{};
 bool running, allocated;
@@ -120,7 +120,7 @@ extern "C" int nic_probe(NicInfo *out) {
             io = uint16_t(value & 0xfffc);
             break;
           }
-          // Старшую половину 64-битного MMIO BAR нельзя принимать за I/O BAR.
+          // Skip the high half of a 64-bit MMIO BAR when looking for I/O BARs.
           if (!(value & 1) && (value & 6) == 4)
             ++bar;
         }
@@ -145,7 +145,7 @@ extern "C" int nic_start(int experimental, uint8_t mac[6]) {
     return 0;
   uint16_t command = uint16_t(pci(info.bus, info.slot, info.function, 4));
   pci_command(uint16_t((command | 1 | 0x400) &
-                       ~4)); // I/O разрешён, IRQ и DMA пока выключены.
+                       ~4)); // Enable I/O and leave IRQs and DMA disabled.
   if (info.kind == 1) {
     write(0xd8, 0xffffffff);
     write(0, read(0) | (1u << 26));
@@ -248,7 +248,7 @@ extern "C" void nic_stop() {
   uint16_t command = uint16_t(pci(info.bus, info.slot, info.function, 4));
   pci_command(uint16_t((command | 0x400) & ~4));
   running = false;
-  /* DMA-страницы сохраняем зарезервированными до перезапуска: исключаем
+  /* Keep DMA pages reserved until reboot to prevent
    * use-after-free. */
 }
 extern "C" int nic_link() {

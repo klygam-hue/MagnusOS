@@ -1,4 +1,4 @@
-/* ARM64 Linux Image protocol x0 = FDT, EL1/EL2, MMU выключен */
+/* ARM64 Linux Image protocol: x0 = FDT, EL1/EL2, MMU off */
 .section .boot,"ax"
 .global _start
 _start:
@@ -6,7 +6,7 @@ _start:
     .long 0
     .quad 0x80000
     .quad __image_end - _start
-    .quad 8 /* Little endian размер страницы не навязывается загрузчику. */
+    .quad 8 /* Little-endian image. The bootloader may choose the page size. */
     .quad 0,0,0
     .long 0x644d5241
     .long 0
@@ -32,7 +32,7 @@ from_el2:
     mov x2,#3
     msr cnthctl_el2,x2
     msr cntvoff_el2,xzr
-    /* Началo состояние EL1 без MMU/кэш/FP */
+    /* Initial EL1 state with MMU, caches, and FP disabled. */
     mov x2,#0x0800
     movk x2,#0x30d0,lsl #16
     msr sctlr_el1,x2
@@ -92,7 +92,7 @@ arm_vectors:
     .balign 128
 .endr
 arm_exception:
-    /*отдельный аварийный стек*/
+    /*Dedicated exception stack*/
     adrp x4,exception_stack_top
     add x4,x4,:lo12:exception_stack_top
     mov sp,x4

@@ -1,6 +1,6 @@
 #include "audio.h"
 #include "kernel.h"
-/* Целочисленный микшер: четыре голоса, PCM16 stereo 48 кГц, без FPU/SIMD. */
+/* Integer mixer for four voices and 48 kHz stereo PCM16, without FPU or SIMD. */
 static uint16_t le16(const uint8_t *p) {
   return (uint16_t)(p[0] | (unsigned)p[1] << 8);
 }

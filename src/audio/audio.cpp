@@ -57,7 +57,7 @@ bool tone(unsigned hz, unsigned ms) {
     return false;
   audio_stop();
   if (output == Output::Speaker) {
-    /* PIT channel 2 не меняет channel 0, который обслуживает таймер ядра. */
+    /* PIT channel 2 leaves channel 0, which drives the kernel timer, untouched. */
     uint16_t divisor = uint16_t(1193182u / hz);
     outb(0x43, 0xb6);
     outb(0x42, uint8_t(divisor));
@@ -95,7 +95,7 @@ extern "C" void audio_emergency_stop() {
     speaker_active = false;
     speaker_gate(false);
   }
-  audio_hw_emergency_stop(); // Без работы с кучей и ожидания codec semaphore.
+  audio_hw_emergency_stop(); // Do not access the heap or wait for the codec semaphore.
 }
 extern "C" void audio_poll() {
   if (speaker_active && timer_ticks() >= speaker_until) {
@@ -106,7 +106,7 @@ extern "C" void audio_poll() {
     return;
   audio_hw_poll();
   if (audio_hw_running()) {
-    /* Ограничение времени DMA даже при сломанном или не двигающемся CIV. */
+    /* Bound DMA duration even if CIV stops advancing. */
     if (timer_ticks() - watchdog_tick > 1000) {
       audio_stop();
       watchdog_expired = true;

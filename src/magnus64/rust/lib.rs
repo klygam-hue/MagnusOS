@@ -1,5 +1,5 @@
 #![cfg_attr(not(test), no_std)]
-// Rust-модуль работает без ОС, аллокатора, зависимостей и стандартной библиотеки.
+// This Rust module has no OS calls, allocator, dependencies, or standard library.
 use core::{slice, str};
 
 #[repr(C)]
@@ -8,7 +8,7 @@ pub struct Command {
     pub offsets: [u16; 12],
 }
 
-// Возвращаем коды ошибок через C ABI: 1 — кавычки, 2 — аргументы, 3 — ввод.
+// C ABI error codes: 1 for quotes, 2 for arguments, and 3 for input.
 fn parse(line: &mut [u8], len: usize) -> Result<Command, i32> {
     if len >= line.len() || len > 255 { return Err(3); }
     let mut result = Command { argc: 0, offsets: [0; 12] };
@@ -40,7 +40,7 @@ fn parse(line: &mut [u8], len: usize) -> Result<Command, i32> {
     Ok(result)
 }
 
-/// Контракт FFI: line содержит len+1 доступных для записи байтов, out корректен.
+/// FFI contract: line has len+1 writable bytes and out is valid.
 #[no_mangle]
 pub unsafe extern "C" fn magnus_parse(line: *mut u8, len: usize, out: *mut Command) -> i32 {
     if line.is_null() || out.is_null() || len > 255 { return 3; }
@@ -50,7 +50,7 @@ pub unsafe extern "C" fn magnus_parse(line: *mut u8, len: usize, out: *mut Comma
     }
 }
 
-// C-строки ограничены размером строки оболочки; бесконечное чтение исключено.
+// Bound C string reads to the shell line length.
 unsafe fn text<'a>(ptr: *const u8) -> Result<&'a str, i32> {
     if ptr.is_null() { return Err(3); }
     for n in 0..256 {
@@ -76,7 +76,7 @@ fn calculate(a: &str, op: &str, b: &str) -> Result<i64, i32> {
     }.ok_or(4)
 }
 
-/// Выходной указатель должен указывать на доступный i64; аргументы — C-строки.
+/// The output pointer must reference a writable i64. Arguments are C strings.
 #[no_mangle]
 pub unsafe extern "C" fn magnus_calculate(a: *const u8, op: *const u8, b: *const u8, out: *mut i64) -> i32 {
     if out.is_null() { return 3; }
@@ -84,7 +84,7 @@ pub unsafe extern "C" fn magnus_calculate(a: *const u8, op: *const u8, b: *const
     match result { Ok(value) => { out.write(value); 0 }, Err(code) => code }
 }
 
-/// FNV-1a: контрольная сумма, не криптографическая хеш-функция.
+/// FNV-1a is a checksum rather than a cryptographic hash.
 #[no_mangle]
 pub unsafe extern "C" fn magnus_checksum(data: *const u8, len: usize) -> u64 {
     if data.is_null() { return 0; }

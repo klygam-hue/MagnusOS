@@ -25,7 +25,7 @@ typedef struct {
     unsigned count;
     LxSegment segment[LX_SEGMENTS];
 } LxImage;
-/* Проверка выполняется до выделения страниц и изменения процесса. */
+/* Validate before allocating pages or modifying the process. */
 int lx_elf_inspect(const void *bytes, size_t size, uint16_t machine, LxImage *out);
 typedef struct {
     const char *path;
@@ -63,7 +63,7 @@ int64_t lx_syscall(uint64_t number, const uint64_t args[6]);
 int lx_slice_expired(void);
 void lx_tick(void);
 int lx_user_fault(uint64_t vector, uint64_t address);
-/* Платформенная часть отображает только явно выделенные пользовательские страницы. */
+/* Platform code maps only explicitly allocated user pages. */
 int lx_arch_supported(void);
 void lx_arch_select(unsigned slot);
 int lx_arch_prepare(void);

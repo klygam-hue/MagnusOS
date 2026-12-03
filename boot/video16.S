@@ -1,5 +1,5 @@
 .intel_syntax noprefix
-/* BIOS far 1000:0400 до protected mode. */
+/* BIOS far call to 1000:0400 before entering protected mode. */
 .section .video16,"ax"
 .code16
 .global bios_video16
@@ -59,7 +59,7 @@ video_next:
     jne video_next
     cmp byte ptr [0x6118],1
     jne video_next
-    /* Сначала режимы высокого разрешения, затем HD и запасные режимы VBE. */
+    /* Try high-resolution modes first, followed by HD and fallback VBE modes. */
     cmp word ptr [0x6112],1920
     ja video_next
     cmp word ptr [0x6114],1080

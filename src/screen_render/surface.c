@@ -1,6 +1,6 @@
 #include "surface.h"
-/* Независимо от VGA/VBE: будущий compositor рисует в RAM и отдаёт dirty region драйверу.
-   Доступ однопоточный; поверхность и её указатели не принимаются из user space. */
+/* This API is independent of VGA and VBE. A compositor can draw in RAM and pass dirty regions to the driver.
+   Access is single-threaded. Surfaces and their pointers must originate in the kernel. */
 int surface_init(Surface *s, uint32_t *pixels, size_t capacity,
                  uint32_t width, uint32_t height, uint32_t stride) {
     if (!s) return 0;
@@ -13,7 +13,7 @@ int surface_init(Surface *s, uint32_t *pixels, size_t capacity,
 }
 void surface_fill(Surface *s, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t rgb) {
     if (!s || !s->pixels || !width || !height) return;
-    /* 64 бита нужны для координат за краем, чтобы сумма не переполнилась. */
+    /* Use 64-bit arithmetic to avoid overflow with out-of-bounds coordinates. */
     int64_t right=(int64_t)x+width, bottom=(int64_t)y+height;
     int64_t left=x<0?0:x, top=y<0?0:y;
     if (right>s->width) right=s->width;

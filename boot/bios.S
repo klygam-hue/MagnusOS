@@ -1,4 +1,4 @@
-/* Получение сектора памяти и ядер */
+/* BIOS boot sector: load the kernel and gather the memory map. */
 .intel_syntax noprefix
 .code16
 .section .text
@@ -15,7 +15,7 @@ _boot:
     mov [drive], dl
     mov ax, 3
     int 0x10
-    /* Расширения INT 13h адресация LBA. */
+    /* Use the INT 13h extensions for LBA addressing. */
     mov ah, 0x41
     mov bx, 0x55aa
     int 0x13
@@ -35,15 +35,15 @@ read_sector:
     add dword ptr [dap + 8], 1
     dec word ptr [remaining]
     jnz read_sector
-    /* Линейный framebuffer VBE, если BIOS предлагает подходящий режим. */
+    /* Use a linear VBE framebuffer when the BIOS offers a compatible mode. */
 #ifdef MAGNUS_HYPERV
-    /* У Hyper-V первого поколения используем текстовую консоль VGA. */
+    /* Use the VGA text console on Hyper-V Generation 1. */
     mov dword ptr [0x6000], 0
 #else
     .byte 0x9a
     .word 0x0400,0x1000
 #endif
-    /* По адресу 0x5000: до 64 записей E820. */
+    /* Store up to 64 E820 entries at 0x5000. */
     xor ebx, ebx
     mov di, 0x5004
     mov dword ptr [0x5000], 0
@@ -120,7 +120,7 @@ protected_mode:
     mov esp, 0x90000
     mov eax, 0x10000
     jmp eax
-/* Активный раздел raw-данных Сектора 1..32767 принадлежат образу. */
+/* Active raw-data partition. Sectors 1 through 32767 are part of the image. */
 .org 446
 .byte 0x80, 0, 2, 0, 0xda, 0xfe, 0xff, 0xff
 .long 1, 32767

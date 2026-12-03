@@ -1,4 +1,4 @@
-/* Начало образа ядра: 32 -> 64 бита GDT. */
+/* Kernel image entry: the GDT enables the 32-bit to 64-bit transition. */
 .intel_syntax noprefix
 .section .boot,"ax"
 /* 32bit */
@@ -8,13 +8,13 @@
 _start:
     cli
     cld
-    /* получение ELF .bss */
+    /* Clear the ELF .bss section. */
     mov edi, offset __bss_start
     mov ecx, offset __bss_end
     sub ecx, edi
     xor eax, eax
     rep stosb
-    /* Проверка СПУ айди и лонг иод */
+    /* Check CPUID and long mode support. */
     pushfd
     pop eax
     mov ecx, eax
@@ -50,7 +50,7 @@ map_pages:
     cmp ecx, 512
     jne map_pages
     mov eax, cr4
-    and eax, 0xfffaffff /* FSGSBASE и OSXSAVE выключены: контекст SSE2 через FXSAVE. */
+    and eax, 0xfffaffff /* Disable FSGSBASE and OSXSAVE. SSE2 context is saved with FXSAVE. */
     or eax, 0x620 /* PAE, OSFXSR, OSXMMEXCPT */
     mov cr4, eax
     mov eax, offset pml4

@@ -55,7 +55,7 @@ void arm_kernel_main(const void *fdt) {
     if(!memory_selftest()) panic("Memory self-test failed");
     av_boot_scan();
     shell_init();
-    /* IRQ остаются закрыты: до драйвера AIC работаем через polling. */
+    /* Keep IRQs masked and use polling until an AIC driver is available. */
     for(;;) {
         accounts_poll();
         if(accounts_ready()) process_services_poll(0);

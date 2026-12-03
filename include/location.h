@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Целочисленные градусы * 1 000 000. Данные не передаются в интернет. */
+/* Coordinates are stored in millionths of a degree and remain local. */
 typedef struct {
   int32_t latitude, longitude;
   uint8_t valid;

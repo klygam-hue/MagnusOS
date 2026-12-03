@@ -1,4 +1,4 @@
-"""Поиск инструментов: приоритет у локальных копий внутри проекта."""
+"""Find build tools, preferring local copies in the project."""
 import os
 import json
 from pathlib import Path
@@ -25,7 +25,7 @@ def executable(name):
     found = shutil.which(name)
     if found:
         return found
-    raise RuntimeError(f"Не найден {name}. Выполните .\\setup.ps1 или установите инструмент в PATH.")
+    raise RuntimeError(f"Could not find {name}. Run .\\setup.ps1 or install the tool on PATH.")
 
 def run(args, **kwargs):
     print("+", subprocess.list2cmdline([str(x) for x in args]), flush=True)

@@ -9,7 +9,7 @@
 
 namespace {
 constexpr unsigned header_bytes = 8, record_bytes = 168, path_offset = 40;
-// Старые каталоги MUC1 могут содержать запись типа 2. В таблице она больше не используется.
+// Older MUC1 catalogs can contain type 2 records. The update table ignores them.
 constexpr unsigned legacy_record_kind = 2;
 static_assert(UPDATE_CATALOG_SIZE == header_bytes + UPDATE_MAX_ROWS * record_bytes);
 #ifdef MAGNUS_ARM64

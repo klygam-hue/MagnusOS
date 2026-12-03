@@ -47,7 +47,7 @@ int lx_elf_inspect(const void *bytes, size_t size, uint16_t machine, LxImage *ou
         Program p;
         memcpy(&p, data + h.phoff + i * 56, sizeof(p));
         if (p.type == 2 || p.type == 3 || p.type == 7) {
-            return -95; /* Dynamic linker/TLS требует отдельной реализации. */
+            return -95; /* Dynamic linking and TLS require a separate implementation. */
         }
         if (p.type == 0x6474e551 && (p.flags & LX_EXEC)) {
             return -13;

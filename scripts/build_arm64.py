@@ -1,4 +1,4 @@
-"""Собирает собственное ARM64-ядро: Linux Image для m1n1/U-Boot, без BIOS/QEMU."""
+"""Build the native ARM64 kernel as a Linux Image for m1n1 or U-Boot."""
 import argparse
 import hashlib
 import json
@@ -8,7 +8,6 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from common import ROOT,executable,run
 from build import rust_flags
-from localization import generate
 from arm64_image import validate_elf
 from initfs import generate as generate_initfs
 from system_settings import generate as generate_settings
@@ -23,8 +22,7 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
     if not rust_flags(rustc,TARGET):
         targets=subprocess.check_output([rustc,'--print','sysroot'],text=True).strip()
         if not (Path(targets)/'lib/rustlib'/TARGET/'lib').is_dir():
-            raise RuntimeError('Нет Rust ARM64 target. Выполните .\\setup.ps1 -Arm64.')
-    catalog=out/'i18n_catalog.c'; generate(catalog)
+            raise RuntimeError('Rust ARM64 target is missing. Run .\\setup.ps1 -Arm64.')
     antivirus=out/'antivirus_catalog.c'; generate_antivirus(antivirus)
     config=out/'system_config.c'; generate_settings(config,settings_path)
     accounts=out/'boot_accounts.c'; profile_count=generate_accounts(accounts,accounts_path)
@@ -42,7 +40,7 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
     versions=release_versions()
     release_source=out/'release_versions.c'; generate_versions(release_source,versions)
     generate_catalog(out/'updates.muc',2,versions,inventory)
-    sources=[ROOT/'arch/aarch64/entry.S',catalog,initfs,config,accounts,antivirus,release_source]+[ROOT/p for p in shared]
+    sources=[ROOT/'arch/aarch64/entry.S',initfs,config,accounts,antivirus,release_source]+[ROOT/p for p in shared]
     sources+=sorted((ROOT/'arch/aarch64').glob('*.c'))+sorted((ROOT/'arch/aarch64').glob('*.cpp'))
     flags=['--target=aarch64-unknown-none-elf','-DMAGNUS_ARM64=1','-ffreestanding','-fno-builtin',
            '-fno-stack-protector','-fpie','-fvisibility=hidden','-mgeneral-regs-only','-mstrict-align',
@@ -68,14 +66,14 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
               'boot_account_count':profile_count,
               'antivirus':'Built-in SHA-256 signatures, initfs integrity and rejection log',
               'image_sha256':hashlib.sha256(data).hexdigest(),
-              'features':['EL1','single CPU','16 KiB MMU','W^X','stack guard','FDT framebuffer','physical UART','RAMFS','ru/en','themes/profiles'],
+              'features':['EL1','single CPU','16 KiB MMU','W^X','stack guard','FDT framebuffer','physical UART','RAMFS','English terminal','themes/profiles'],
               'settings_profile_sha256':hashlib.sha256(config.read_bytes()).hexdigest(),
               'missing_drivers':['Apple AIC/SMP','USB keyboard/trackpad','Ethernet/Wi-Fi/SIM','Apple audio','GPU acceleration','NVMe/APFS','power/reset'],
               'clang':subprocess.check_output([clang,'--version'],text=True).splitlines()[0],
               'rustc':subprocess.check_output([rustc,'--version'],text=True).strip()}
     (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    print(f'Готов ARM64 Image: {image}\nФайл: {len(data)} байт; резерв ядра: {validation["reserved_bytes"]} байт.')
-    print('Экспериментальный порт. Для загрузки нужны U-Boot и дерево устройств.')
+    print(f'Built ARM64 Image: {image}\nImage size: {len(data)} bytes. Kernel reservation: {validation["reserved_bytes"]} bytes.')
+    print('Experimental port. Booting requires U-Boot and a device tree.')
 
 if __name__=='__main__':
     try:
@@ -86,4 +84,4 @@ if __name__=='__main__':
         args=parser.parse_args()
         build(args.initfs if args.initfs.is_file() else None,args.settings,args.accounts)
     except (RuntimeError,ValueError,OSError,subprocess.CalledProcessError) as error:
-        print('Ошибка ARM64-сборки: '+str(error),file=sys.stderr); sys.exit(1)
+        print('ARM64 build failed: '+str(error),file=sys.stderr); sys.exit(1)

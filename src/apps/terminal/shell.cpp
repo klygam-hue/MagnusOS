@@ -116,7 +116,7 @@ void execute() {
     const char *name = args[0];
     const auto command = shell_command_lookup(name);
     if (!allowed(command)) {
-        console_write(settings_get()->language[0] == 'r' ? "Требуются права администратора.\n" : "Administrator access required.\n");
+        console_write("Administrator access required.\n");
         return;
     }
     if (command == ShellCommand::Info) shell_info_command(cmd.argc,args);
@@ -127,7 +127,7 @@ void execute() {
         message("calc <integer> <+|-|*|/|%> <integer> | hash <text>");
         message("color <0..15> | reboot | shutdown | fault");
         message("net help | modem status | location | gfx | audio help");
-        message("devices help | router help | lang ru|en|list");
+        message("devices help | router help | lang en|list");
         message("linux help | linux files | linux run /bin/hello");
         message("settings help | settings themes | settings show");
         message("ps | proc help");
@@ -144,7 +144,7 @@ void execute() {
         if (cmd.argc <= 2) accounts_autolock(cmd.argc > 1 ? args[1] : nullptr);
         else message("usage: autolock [0..120]");
     }
-    else if (command == ShellCommand::Lang||command == ShellCommand::Language) { i18n_command(cmd.argc,args); settings_set("language",i18n_language()); }
+    else if (command == ShellCommand::Lang||command == ShellCommand::Language) i18n_command(cmd.argc,args);
     else if (command == ShellCommand::Net) network_command(cmd.argc,args);
     else if (command == ShellCommand::Devices) devices_command(cmd.argc,args);
     else if (command == ShellCommand::Router) router_command(cmd.argc,args);
@@ -231,7 +231,7 @@ extern "C" void shell_account_open() {
     if (!home_initialized[index]) {
         home_initialized[index] = true;
         File *readme = create("readme.txt");
-        const char *text = "Welcome to MagnusOS! Type help to list commands.\nRAM files disappear on shutdown. Source comments and docs are in Russian.";
+        const char *text = "Welcome to MagnusOS! Type help to list commands.\nRAM files disappear on shutdown. Source comments and documentation are in English.";
         if (readme) {memcpy(readme->data,text,strlen(text)+1);readme->size=strlen(text);}
         if (File *beep=create("beep.wav"))beep->size=audio_demo_wav(beep->data,sizeof(beep->data));
     }

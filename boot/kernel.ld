@@ -16,7 +16,7 @@ SECTIONS
     . = ALIGN(4096);
     __ro_end = .;
     .data ALIGN(4096) : { *(.data .data.*) }
-    /* Масивы и изоляции*/
+    /* Static data and isolation*/
     . = MAX(ALIGN(4096), 0x100000);
     .bss (NOLOAD) : {
         __bss_start = .;
@@ -25,7 +25,7 @@ SECTIONS
     }
     __kernel_end = .;
     /DISCARD/ : { *(.eh_frame*) *(.comment*) *(.note*) }
-    ASSERT(__ro_end < 0x80000, "Код/константы не помещаются в область загрузки BIOS")
-    ASSERT(__bss_start >= 0x100000 && __kernel_end < 0x200000, "BSS выходит за защищённую область 4 КиБ страниц")
+    ASSERT(__ro_end < 0x80000, "Code and constants exceed the BIOS load area")
+    ASSERT(__bss_start >= 0x100000 && __kernel_end < 0x200000, "BSS extends beyond the protected 4 KiB page range")
 }
 

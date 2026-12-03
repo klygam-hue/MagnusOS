@@ -1,6 +1,6 @@
 #include "arm64_boot.h"
 #include "kernel.h"
-/* Собственный ограниченный FDT reader. Все смещения проверяются до чтения. */
+/* Bounded FDT reader. Validate each offset before reading. */
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3]; }
 static int range(uint32_t p,uint32_t n,uint32_t end) { return p<=end && n<=end-p; }
 static int terminated(const uint8_t *p,uint32_t n) { for(uint32_t i=0;i<n;++i) if(!p[i]) return 1; return 0; }
@@ -138,7 +138,7 @@ int fdt_register(const Fdt *t,uint32_t node,uint64_t *address,uint64_t *bytes) {
         if(parent==FDT_NONE) return 0;
         unsigned pac=cells(t,parent,"#address-cells",2);
         const uint8_t *ranges=fdt_property(t,bus,"ranges",&n);
-        /* /chosen описывает физические адреса framebuffer в корневом пространстве. */
+        /* /chosen describes physical framebuffer addresses in the root address space. */
         if(!ranges && bus!=fdt_find(t,"/chosen")) return 0;
         if(pac<1 || pac>2 || ac<1 || ac>2 || sc<1 || sc>2) return 0;
         if(ranges && n) {

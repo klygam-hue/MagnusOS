@@ -3,7 +3,6 @@
 #include "settings.h"
 namespace {
 void apply(uint8_t text, uint8_t accent) {
-  i18n_set_language(settings_get()->language);
   console_reconfigure(text, accent);
   console_color(settings_text_color());
 }

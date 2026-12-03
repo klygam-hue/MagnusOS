@@ -15,7 +15,7 @@ static uint64_t *child(ArmPageMap *m,uint64_t *entry) {
 int arm_map_range(ArmPageMap *m,uint64_t address,uint64_t bytes,uint64_t flags) {
     if(!m || !m->used || !bytes || address<ARM_PAGE || address>=(1ull<<47) || bytes>(1ull<<47)-address) return 0;
     if(flags&~(ARM_RO|ARM_XN|ARM_NORMAL|(7ull<<2))) return 0;
-    if(!(flags&ARM_RO) && !(flags&(1ull<<53))) return 0; /* W^X обязателен. */
+    if(!(flags&ARM_RO) && !(flags&(1ull<<53))) return 0; /* Enforce W^X. */
     uint64_t end=(address+bytes+ARM_PAGE-1)&~(ARM_PAGE-1);
     for(uint64_t p=address&~(ARM_PAGE-1);p<end;p+=ARM_PAGE) {
         uint64_t *l2=child(m,&m->table[0][(p>>36)&2047]); if(!l2) return 0;

@@ -1,5 +1,5 @@
 #include "linux_compat.h"
-/* EL0-процессы требуют отдельного пути исключений и прерываний ARM64. */
+/* EL0 processes require dedicated ARM64 exception and interrupt handling. */
 int lx_arch_supported(void) { return 0; }
 void lx_arch_select(unsigned slot) { (void)slot; }
 int lx_arch_prepare(void) { return 0; }

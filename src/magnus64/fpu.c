@@ -1,6 +1,6 @@
 #include "kernel.h"
 void platform_fp_init(void) {
-  // Инициализируем состояние x87/SSE до первых переключений контекста Linux ELF.
+  // Initialize x87 and SSE before the first Linux ELF context switch.
   uintptr_t value;
   __asm__ volatile("mov %%cr0,%0" : "=r"(value));
   value &= ~(uintptr_t)12;

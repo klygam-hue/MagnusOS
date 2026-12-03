@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Общая граница C ABI между C, C++ и Rust. */
+/* Shared C ABI for C, C++, and Rust. */
 void *memcpy(void *dst, const void *src, size_t n);
 void *memmove(void *dst, const void *src, size_t n);
 void *memset(void *dst, int value, size_t n);
@@ -41,7 +41,7 @@ void shell_resume_prompt(void);
 unsigned shell_file_capacity(void);
 int shell_file_at(unsigned slot, const char **name, const void **data, size_t *bytes);
 void panic(const char *message);
-/* Результат разбора содержит смещения строк в исходном буфере, без выделений. */
+/* The parser returns string offsets into the input buffer without allocating. */
 typedef struct { uint32_t argc; uint16_t offsets[12]; } Command;
 int magnus_parse(char *line, size_t len, Command *out);
 int magnus_calculate(const char *a, const char *op, const char *b, int64_t *out);
