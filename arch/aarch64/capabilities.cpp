@@ -4,12 +4,16 @@
 #include "audio.h"
 #include "net.h"
 #include "location.h"
+#include "radio.h"
 #include "devices.h"
 #include "graphics.h"
 /* ARM64 excludes x86 drivers. Unsupported driver operations report an error. */
 extern "C" void network_command(unsigned, char **) { console_message("ARM64: Ethernet/Wi-Fi/SIM drivers are not implemented.\n"); }
 extern "C" void router_command(unsigned, char **) { console_message("ARM64: router management requires a working network driver.\n"); }
 extern "C" void mobile_command(unsigned, char **) { console_message("ARM64: modem driver is not implemented.\n"); }
+extern "C" void bluetooth_command(unsigned, char **) { console_message("ARM64: Bluetooth UART driver is not implemented.\n"); }
+extern "C" void bluetooth_shutdown() {}
+extern "C" void mobile_shutdown() {}
 extern "C" void location_command(unsigned, char **) { console_message("ARM64: GNSS driver is not implemented.\n"); }
 extern "C" void audio_command(unsigned, char **) { console_message("ARM64: Apple audio driver is not implemented.\n"); }
 extern "C" void audio_stop() {}

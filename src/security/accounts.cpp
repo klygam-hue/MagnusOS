@@ -1,6 +1,7 @@
 #include "accounts.h"
 #include "antivirus.h"
 #include "audio.h"
+#include "radio.h"
 #include "kernel.h"
 #include "linux_compat.h"
 #include "settings.h"
@@ -225,12 +226,14 @@ extern "C" void accounts_lock() {
     if (form != Ready) return;
     clear_input();
     form = Unlock;
+    bluetooth_shutdown();
+    mobile_shutdown();
     audio_stop();
     screen();
 }
 
-extern "C" void accounts_logout() {
-    if (!exists(current)) return;
+namespace {
+void end_session() {
     users[current].profile = *settings_get();
     users[current].has_profile = true;
     current = target = no_user;
@@ -238,12 +241,91 @@ extern "C" void accounts_logout() {
     form = Name;
     clear_input();
     secure_erase(&pending, sizeof(pending));
+    bluetooth_shutdown();
+    mobile_shutdown();
     audio_stop();
     lx_session_end();
     av_session_end();
     settings_startup();
     source = -1;
     console_serial_access(1);
+}
+
+#if defined(MAGNUS_HYPERV) || defined(MAGNUS_SSH_CONSOLE)
+void reset_serial_session() {
+    if (exists(current)) {
+        end_session();
+    } else {
+        clear_input();
+        secure_erase(&pending, sizeof(pending));
+        form = enrolling ? New : Name;
+        target = enrolling ? 0 : no_user;
+        if (enrolling) {
+            memcpy(pending.name, "admin", 6);
+            pending.admin = 1;
+        }
+        source = -1;
+        console_serial_access(1);
+    }
+    cr[1] = false;
+}
+
+void serial_text(const char *text) {
+    for (; *text; ++text) serial_write_byte(uint8_t(*text));
+}
+#endif
+
+#ifdef MAGNUS_SSH_CONSOLE
+char gateway_challenge[33];
+unsigned gateway_used;
+uint64_t gateway_deadline;
+bool gateway_connected;
+
+bool gateway_input(int key) {
+    if (key == ACCOUNT_SERIAL_OPEN) {
+        gateway_used = 0;
+        gateway_deadline = timer_ticks() + 200;
+        return true;
+    }
+    if (key == ACCOUNT_SERIAL_CLOSE) {
+        gateway_deadline = 0;
+        if (gateway_connected && source != 0) {
+            reset_serial_session();
+            screen();
+        }
+        gateway_connected = false;
+        return true;
+    }
+    if (!gateway_deadline) return false;
+    if (timer_ticks() >= gateway_deadline) {
+        gateway_deadline = 0;
+        return false;
+    }
+    if (!((key >= '0' && key <= '9') || (key >= 'a' && key <= 'f'))) {
+        gateway_deadline = 0;
+        return true;
+    }
+    gateway_challenge[gateway_used++] = char(key);
+    if (gateway_used == sizeof(gateway_challenge) - 1) {
+        gateway_deadline = 0;
+        if (source != 0) {
+            // Reset the previous session first. The gateway discards output until the reply.
+            reset_serial_session();
+            gateway_connected = true;
+            serial_text("MAGNUS-SSH/1 ");
+            serial_text(gateway_challenge);
+            serial_text("\r\n");
+            screen();
+        }
+    }
+    return true;
+}
+#endif
+}
+
+extern "C" void accounts_logout() {
+    if (!exists(current)) return;
+    end_session();
     screen();
 }
 
@@ -271,28 +353,17 @@ extern "C" void accounts_poll() {
 
 extern "C" int accounts_input(int key, int serial) {
     if (serial != 0 && serial != 1) return 1;
+#ifdef MAGNUS_SSH_CONSOLE
+    if (serial && gateway_input(key)) return 1;
+#endif
 #ifdef MAGNUS_HYPERV
     if (serial && key == 29) {
         // A new web session starts sign-in with a clean screen while preserving the delay
         // after failed passwords. COM1 remains unavailable to a local keyboard session.
         if (source == 0) return 1;
-        for (const char *p = "MAGNUS-CONSOLE/1\r\n"; *p; ++p) serial_write_byte(uint8_t(*p));
-        if (exists(current)) {
-            accounts_logout();
-        } else {
-            clear_input();
-            secure_erase(&pending, sizeof(pending));
-            form = enrolling ? New : Name;
-            target = enrolling ? 0 : no_user;
-            if (enrolling) {
-                memcpy(pending.name, "admin", 6);
-                pending.admin = 1;
-            }
-            source = -1;
-            console_serial_access(1);
-            screen();
-        }
-        cr[1] = false;
+        serial_text("MAGNUS-CONSOLE/1\r\n");
+        reset_serial_session();
+        screen();
         return 1;
     }
 #endif

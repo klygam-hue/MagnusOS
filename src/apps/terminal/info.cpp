@@ -62,8 +62,18 @@ constexpr SubcommandHelp subcommands[] = {
     SUB(Modem, "status", "", "Shows whether the serial modem is attached."),
     SUB(Modem, "attach", "com2", "Enables AT and GNSS reception on COM2."),
     SUB(Modem, "detach", "", "Stops listening and clears the GNSS fix."),
-    SUB(Modem, "query", "<sim|signal|registration>", "Asks for SIM, signal or registration status."),
+    SUB(Modem, "query", "<sim|signal|registration|lte|4g|5g|operator|attached|ip|contexts|data>",
+        "Reads SIM, signal, network registration, access technology or modem data contexts."),
+    SUB(Modem, "apn", "<CID 1..255> <APN>", "Configures the modem's IPv4 data context."),
+    SUB(Modem, "data", "<on|off> <CID 1..255>", "Requests activation or deactivation of a modem data context."),
     SUB(Modem, "help", "", "Shows serial modem syntax."),
+    SUB(Bluetooth, "attach", "com3 [no-flow]", "Initializes a preconfigured Bluetooth HCI H4 UART controller."),
+    SUB(Bluetooth, "detach", "", "Stops scanning, closes COM3 and clears observations."),
+    SUB(Bluetooth, "status", "", "Shows the controller and scan state."),
+    SUB(Bluetooth, "scan", "[1..15]", "Listens for BLE advertisements for the specified number of seconds."),
+    SUB(Bluetooth, "devices", "", "Lists BLE addresses and signal levels from the latest scan."),
+    SUB(Bluetooth, "stop", "", "Stops discovery and keeps the observations."),
+    SUB(Bluetooth, "help", "", "Shows Bluetooth command syntax."),
     SUB(Location, "clear", "", "Forgets the last stored position."),
     SUB(Location, "feed", "<RMC>", "Parses a test NMEA RMC sentence."),
     ALIAS(Audio, "status", "devices", "", "Shows output, playback and controller status."),
@@ -154,6 +164,7 @@ void notes(ShellCommand command) {
     case C::Net:
     case C::Router:
     case C::Modem:
+    case C::Bluetooth:
     case C::Location:
     case C::Audio:
         console_message("This driver is unavailable on ARM64.\n");

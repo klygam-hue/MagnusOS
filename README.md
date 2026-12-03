@@ -12,4 +12,6 @@ MagnusOS is an experimental operating system kernel written in C, C++, Rust, and
 
 If you only need the x86-64 build, run `setup.ps1` without `-Arm64`. The builds produce `build/MagnusOS.img` and `build/arm64/Image`, respectively.
 
+Version 0.3.0 adds a key-authenticated SSH gateway for the x86-64 serial console, passive Bluetooth LE discovery, and AT controls for LTE and 5G UART modems. See the [connection guide](docs/ssh-radio.md).
+
 Licensed under the [MIT License](LICENSE).

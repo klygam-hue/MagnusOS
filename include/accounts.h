@@ -6,6 +6,9 @@
 #define ACCOUNT_NAME_MAX 24u
 #define ACCOUNT_SALT_BYTES 16u
 #define ACCOUNT_ROUNDS 600000u
+/* Reserved COM1 bytes for the SSH gateway session. */
+#define ACCOUNT_SERIAL_OPEN 30
+#define ACCOUNT_SERIAL_CLOSE 31
 #ifdef __cplusplus
 extern "C" {
 #endif

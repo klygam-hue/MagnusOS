@@ -4,6 +4,7 @@
 #include "surface.h"
 #include "net.h"
 #include "location.h"
+#include "radio.h"
 #include "graphics.h"
 #include "audio.h"
 #include "devices.h"
@@ -98,7 +99,7 @@ bool allowed(ShellCommand command) {
     if (accounts_admin()) return true;
     switch (command) {
     case ShellCommand::Net: case ShellCommand::Devices: case ShellCommand::Router:
-    case ShellCommand::Modem: case ShellCommand::Location: case ShellCommand::Linux:
+    case ShellCommand::Modem: case ShellCommand::Bluetooth: case ShellCommand::Location: case ShellCommand::Linux:
     case ShellCommand::Process: case ShellCommand::Ps: case ShellCommand::Users:
     case ShellCommand::Audio: case ShellCommand::Antivirus: case ShellCommand::Check:
     case ShellCommand::Fault: case ShellCommand::Reboot: case ShellCommand::Shutdown:
@@ -149,6 +150,7 @@ void execute() {
     else if (command == ShellCommand::Devices) devices_command(cmd.argc,args);
     else if (command == ShellCommand::Router) router_command(cmd.argc,args);
     else if (command == ShellCommand::Modem) mobile_command(cmd.argc,args);
+    else if (command == ShellCommand::Bluetooth) bluetooth_command(cmd.argc,args);
     else if (command == ShellCommand::Location) location_command(cmd.argc,args);
     else if (command == ShellCommand::Graphics) graphics_command();
     else if (command == ShellCommand::Linux) linux_command(cmd.argc,args);
@@ -215,9 +217,13 @@ void execute() {
         for(size_t i=0;i<n;++i) { valid &= args[1][i]>='0' && args[1][i]<='9'; value=value*10+unsigned(args[1][i]-'0'); }
         if(valid && value<=15) { settings_set("foreground",args[1]); console_color(settings_text_color()); } else message("error: color must be 0..15");
     } else if (command == ShellCommand::Reboot) {
+        bluetooth_shutdown();
+        mobile_shutdown();
         audio_stop();
         platform_reboot();
     } else if (command == ShellCommand::Shutdown) {
+        bluetooth_shutdown();
+        mobile_shutdown();
         audio_stop(); platform_halt();
     } else if (command == ShellCommand::Fault) {
         platform_fault(cmd.argc,args);

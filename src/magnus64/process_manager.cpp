@@ -1,4 +1,5 @@
 #include "process_manager.h"
+#include "radio.h"
 #include "audio.h"
 #include "devices.h"
 #include "graphics.h"
@@ -267,6 +268,7 @@ extern "C" void process_services_poll(int) {
 #ifndef MAGNUS_ARM64
     network_poll();
     mobile_poll();
+    bluetooth_poll();
     audio_poll();
 #endif
 }

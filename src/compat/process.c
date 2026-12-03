@@ -430,6 +430,10 @@ static void pump_foreground_input(void) {
         int key = accounts_source_allowed(0) ? keyboard_read() : -1;
         if (key < 0 && accounts_source_allowed(1)) {
             key = serial_read();
+#ifdef MAGNUS_SSH_CONSOLE
+            // Keep gateway markers out of the foreground process input.
+            if (key == ACCOUNT_SERIAL_OPEN || key == ACCOUNT_SERIAL_CLOSE) key = 3;
+#endif
         }
 #endif
         if (key < 0) {
