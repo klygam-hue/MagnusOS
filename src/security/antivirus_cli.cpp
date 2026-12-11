@@ -31,14 +31,10 @@ void report(const char *path, AvFinding finding) {
     }
 }
 
-AvFinding scan_initfs(const InitFile &file) {
-    return av_scan(file.path, file.data, file.size, file.sha256);
-}
-
 void scan(const char *path) {
     if (!path) {
         for (size_t i = 0; i < init_file_count; ++i)
-            report(init_files[i].path, scan_initfs(init_files[i]));
+            report(init_files[i].path, av_scan_initfs(i, AV_FRESH_SCAN));
         for (unsigned i = 0; i < shell_file_capacity(); ++i) {
             const char *name;
             const void *data;
@@ -49,7 +45,7 @@ void scan(const char *path) {
         return;
     }
     if (const auto *file = initfs_find(path)) {
-        report(file->path, scan_initfs(*file));
+        report(file->path, av_scan_initfs(size_t(file - init_files), AV_FRESH_SCAN));
         return;
     }
     const void *data;
@@ -63,7 +59,7 @@ void scan(const char *path) {
 
 extern "C" void av_boot_scan(void) {
     for (size_t i = 0; i < init_file_count; ++i) {
-        AvFinding finding = scan_initfs(init_files[i]);
+        AvFinding finding = av_scan_initfs(i, AV_FRESH_SCAN);
         if (finding.verdict != AV_NO_MATCH)
             report(init_files[i].path, finding);
     }
@@ -80,6 +76,18 @@ extern "C" void av_command(unsigned argc, char **argv) {
         console_uint(stats.scanned, 10);
         console_putc('/');
         console_uint(stats.rejected, 10);
+        console_message("\nSignature / integrity / invalid: ");
+        console_uint(stats.signatures, 10);
+        console_putc('/');
+        console_uint(stats.integrity, 10);
+        console_putc('/');
+        console_uint(stats.invalid, 10);
+        console_message("\nSHA-256 calls / hashed bytes: ");
+        console_uint(stats.hashes, 10);
+        console_putc('/');
+        console_uint(stats.hashed_bytes, 10);
+        console_message("\nReused read-only initfs checks: ");
+        console_uint(stats.initfs_cache_hits, 10);
         console_putc('\n');
     } else if (argc <= 3 && !strcmp(op, "scan")) {
         scan(argc == 3 ? argv[2] : nullptr);
@@ -90,9 +98,7 @@ extern "C" void av_command(unsigned argc, char **argv) {
         for (unsigned i = 0; av_event(i, &event); ++i)
             report(event.name, event.finding);
     } else if (argc == 2 && !strcmp(op, "test")) {
-        constexpr char sample[] = "MagnusOS antivirus self-test record v1";
-        AvFinding finding = av_scan("av-self-test", sample, sizeof(sample) - 1, nullptr);
-        line(finding.verdict == AV_SIGNATURE ? "Antivirus self-test passed." : "Antivirus self-test failed.");
+        line(av_self_test() ? "Antivirus self-test passed." : "Antivirus self-test failed.");
     } else {
         line("av status | av scan [file] | av log | av test");
     }

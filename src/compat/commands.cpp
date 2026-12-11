@@ -65,7 +65,7 @@ extern "C" void linux_command(unsigned argc, char **argv) {
             console_message("error: file not found\n");
             return;
         }
-        if (av_scan(file->path, file->data, file->size, file->sha256).verdict != AV_NO_MATCH) {
+        if (av_scan_initfs(size_t(file - init_files), AV_FRESH_SCAN).verdict != AV_NO_MATCH) {
             console_message("Antivirus denied file access. See av log.\n");
             return;
         }

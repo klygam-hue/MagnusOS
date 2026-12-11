@@ -4,6 +4,7 @@
 #include "surface.h"
 #include "net.h"
 #include "location.h"
+#include "radio.h"
 #include "graphics.h"
 #include "audio.h"
 #include "devices.h"
@@ -22,7 +23,11 @@ File *files[file_count];
 bool home_initialized[ACCOUNT_MAX];
 char line[256]; size_t length;
 bool last_cr, overflow;
-void prompt() { console_color(settings_accent_color()); console_write(settings_get()->prompt); console_color(settings_text_color()); }
+void prompt() {
+    console_color(settings_accent_color());
+    console_write(task_manager_active() ? "tasks> " : settings_get()->prompt);
+    console_color(settings_text_color());
+}
 void println(const char *text) { console_write(text); console_putc('\n'); }
 void message(const char *text) { console_message(text); console_putc('\n'); }
 void number(uint64_t value) { console_uint(value, 10); }
@@ -98,8 +103,8 @@ bool allowed(ShellCommand command) {
     if (accounts_admin()) return true;
     switch (command) {
     case ShellCommand::Net: case ShellCommand::Devices: case ShellCommand::Router:
-    case ShellCommand::Modem: case ShellCommand::Location: case ShellCommand::Linux:
-    case ShellCommand::Process: case ShellCommand::Ps: case ShellCommand::Users:
+    case ShellCommand::Modem: case ShellCommand::Bluetooth: case ShellCommand::Location: case ShellCommand::Linux:
+    case ShellCommand::Process: case ShellCommand::Ps: case ShellCommand::TaskManager: case ShellCommand::Users:
     case ShellCommand::Audio: case ShellCommand::Antivirus: case ShellCommand::Check:
     case ShellCommand::Fault: case ShellCommand::Reboot: case ShellCommand::Shutdown:
         return false;
@@ -112,7 +117,16 @@ void execute() {
         message(error == 1 ? "error: unclosed quote" : error == 2 ? "error: too many arguments (max 12)" : "error: invalid escape or input"); return;
     }
     if (!cmd.argc) return;
-    char *args[12]; for (unsigned i=0;i<cmd.argc;++i) args[i] = line + cmd.offsets[i];
+    char *args[13];
+    if (task_manager_active()) {
+        args[0] = const_cast<char *>("taskmgr");
+        for (unsigned i = 0; i < cmd.argc; ++i) args[i + 1] = line + cmd.offsets[i];
+        if (!strcmp(args[1], "taskmgr") || !strcmp(args[1], "proc"))
+            task_manager_command(cmd.argc, args + 1);
+        else task_manager_command(cmd.argc + 1, args);
+        return;
+    }
+    for (unsigned i = 0; i < cmd.argc; ++i) args[i] = line + cmd.offsets[i];
     const char *name = args[0];
     const auto command = shell_command_lookup(name);
     if (!allowed(command)) {
@@ -130,7 +144,7 @@ void execute() {
         message("devices help | router help | lang en|list");
         message("linux help | linux files | linux run /bin/hello");
         message("settings help | settings themes | settings show");
-        message("ps | proc help");
+        message("taskmgr | ps | proc help");
         message("av status | av scan [file] | av log | av test");
         message("check updates [IPv4|serial]");
         println("whoami | users list | passwd | lock | logout | autolock [minutes]");
@@ -149,12 +163,14 @@ void execute() {
     else if (command == ShellCommand::Devices) devices_command(cmd.argc,args);
     else if (command == ShellCommand::Router) router_command(cmd.argc,args);
     else if (command == ShellCommand::Modem) mobile_command(cmd.argc,args);
+    else if (command == ShellCommand::Bluetooth) bluetooth_command(cmd.argc,args);
     else if (command == ShellCommand::Location) location_command(cmd.argc,args);
     else if (command == ShellCommand::Graphics) graphics_command();
     else if (command == ShellCommand::Linux) linux_command(cmd.argc,args);
     else if (command == ShellCommand::Antivirus) av_command(cmd.argc,args);
     else if (command == ShellCommand::Check) updates_command(cmd.argc,args);
     else if (command == ShellCommand::Process || command == ShellCommand::Ps) process_command(cmd.argc,args);
+    else if (command == ShellCommand::TaskManager) task_manager_command(cmd.argc,args);
     else if (command == ShellCommand::Settings) settings_command(cmd.argc,args);
     else if (command == ShellCommand::Audio) {
         if(cmd.argc==3&&!strcmp(args[1],"play")){
@@ -215,10 +231,9 @@ void execute() {
         for(size_t i=0;i<n;++i) { valid &= args[1][i]>='0' && args[1][i]<='9'; value=value*10+unsigned(args[1][i]-'0'); }
         if(valid && value<=15) { settings_set("foreground",args[1]); console_color(settings_text_color()); } else message("error: color must be 0..15");
     } else if (command == ShellCommand::Reboot) {
-        audio_stop();
-        platform_reboot();
+        process_power(1);
     } else if (command == ShellCommand::Shutdown) {
-        audio_stop(); platform_halt();
+        process_power(0);
     } else if (command == ShellCommand::Fault) {
         platform_fault(cmd.argc,args);
     }
@@ -241,6 +256,7 @@ extern "C" void shell_account_open() {
 extern "C" void shell_input(char c) {
     if (!accounts_ready()) return;
     if (c == '\n' && last_cr) { last_cr=false; return; }
+    if (task_manager_active()) task_manager_input_activity();
     last_cr = c == '\r';
     if (c == '\r' || c == '\n') {
         console_putc('\n'); line[length]=0;
@@ -249,11 +265,15 @@ extern "C" void shell_input(char c) {
         accounts_poll();
         if (accounts_ready()) prompt();
     } else if (c == '\b' || c == 127) { if(length) { --length; console_putc('\b'); } }
-    else if (c == 3) { length=0; overflow=false; message("^C"); prompt(); }
+    else if (c == 3) { length=0; overflow=false; task_manager_cancel(); message("^C"); prompt(); }
     else if (c >= 32 && c < 127) {
         if (length < sizeof(line)-1 && !overflow) { line[length++]=c; console_putc(c); }
         else overflow=true;
     }
+}
+
+extern "C" void shell_poll() {
+    if (!length && !overflow && task_manager_refresh()) prompt();
 }
 
 extern "C" void shell_resume_prompt() {

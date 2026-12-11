@@ -1,6 +1,7 @@
 #include "i18n.h"
 #include "kernel.h"
 #include "linux_compat.h"
+#include "radio_uart.h"
 #include "x86_interrupt_frame.h"
 extern "C" void lx_x86_fault(uint64_t vector,uint64_t address);
 namespace {
@@ -62,6 +63,8 @@ extern "C" void interrupt_dispatch(InterruptFrame *frame) {
         return;
     }
     if (vector == 33) keyboard_irq();
+    if (vector == 35) radio_uart_irq(RadioPort::Modem);
+    if (vector == 36) radio_uart_irq(RadioPort::Bluetooth);
     if (vector >= 40 && vector < 48) outb(0xa0, 0x20);
     if (vector >= 32 && vector < 48) outb(0x20, 0x20);
     if ((frame->cs&3)==3) lx_x86_irq_return(frame,0);

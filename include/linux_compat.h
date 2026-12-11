@@ -52,6 +52,7 @@ int lx_foreground(unsigned pid);
 int lx_schedule(void);
 void lx_session_end(void);
 int lx_task_info(unsigned slot, LxTaskInfo *out);
+uint64_t lx_cpu_ticks_total(void);
 int lx_task_control(unsigned pid, unsigned action, unsigned value);
 int lx_task_log(unsigned pid, void (*emit)(char));
 void linux_command(unsigned argc, char **argv);

@@ -22,6 +22,7 @@ typedef struct {
 } FileDescriptor;
 static unsigned time_limit = 10;
 static unsigned next_pid = 100, next_slot;
+static uint64_t cpu_ticks_total;
 typedef struct {
     UserPage memory[MAX_PAGES];
     FileDescriptor files[16];
@@ -330,7 +331,7 @@ static int spawn(const char *path, unsigned argc, char **argv, int replacing_liv
     if (!file) {
         return -2;
     }
-    if (av_scan(file->path, file->data, file->size, file->sha256).verdict != AV_NO_MATCH)
+    if (av_scan_initfs((size_t)(file - init_files), AV_FRESH_SCAN).verdict != AV_NO_MATCH)
         return -13;
     LxImage image;
     int error = lx_elf_inspect(file->data, file->size, 62, &image);
@@ -430,6 +431,10 @@ static void pump_foreground_input(void) {
         int key = accounts_source_allowed(0) ? keyboard_read() : -1;
         if (key < 0 && accounts_source_allowed(1)) {
             key = serial_read();
+#ifdef MAGNUS_SSH_CONSOLE
+            // Keep gateway markers out of the foreground process input.
+            if (key == ACCOUNT_SERIAL_OPEN || key == ACCOUNT_SERIAL_CLOSE) key = 3;
+#endif
         }
 #endif
         if (key < 0) {
@@ -470,7 +475,9 @@ int lx_schedule(void) {
             running = 1;
             result = lx_arch_enter(task.entry, task.stack);
             running = 0;
-            task.cpu_ticks += elapsed();
+            uint64_t ticks = elapsed();
+            task.cpu_ticks += ticks;
+            cpu_ticks_total += ticks;
         }
         if (result == LX_SLICE_YIELD && task.limit &&
             task.cpu_ticks >= (uint64_t)task.limit * 100) {
@@ -528,6 +535,8 @@ int lx_task_info(unsigned slot, LxTaskInfo *out) {
                         process->mapped_pages, process->priority,  process->limit, process->status};
     return 1;
 }
+
+uint64_t lx_cpu_ticks_total(void) { return cpu_ticks_total; }
 
 int lx_task_control(unsigned pid, unsigned action, unsigned value) {
     Process *process = find_process(pid);
@@ -652,7 +661,7 @@ static int64_t open_file(uint64_t pointer, uint64_t flags) {
         if (flags & 3) {
             return -30;
         }
-        if (av_scan(file->path, file->data, file->size, file->sha256).verdict != AV_NO_MATCH)
+        if (av_scan_initfs((size_t)(file - init_files), AV_CACHED_READ).verdict != AV_NO_MATCH)
             return -13;
         type = 7;
     }

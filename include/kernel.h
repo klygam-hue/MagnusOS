@@ -37,6 +37,7 @@ size_t heap_free_bytes(void);
 int memory_selftest(void);
 void shell_init(void);
 void shell_input(char c);
+void shell_poll(void);
 void shell_resume_prompt(void);
 unsigned shell_file_capacity(void);
 int shell_file_at(unsigned slot, const char **name, const void **data, size_t *bytes);

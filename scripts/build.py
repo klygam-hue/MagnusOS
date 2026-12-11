@@ -59,7 +59,7 @@ def build(initfs_manifest=None,settings_path=None,accounts_path=ACCOUNTS_PROFILE
     flags = ['--target=x86_64-unknown-none-elf', '-ffreestanding', '-fno-builtin',
              '-fno-stack-protector', '-fno-pic', '-fno-pie', '-mno-red-zone',
              '-mgeneral-regs-only', '-mcmodel=small', '-Oz', '-g', '-Wall', '-Wextra', '-Werror',
-             '-ffunction-sections', '-fdata-sections',
+             '-ffunction-sections', '-fdata-sections', '-DMAGNUS_SSH_CONSOLE',
              '-I', str(ROOT / 'include')]
     if hyper_v:
         flags.append('-DMAGNUS_HYPERV')

@@ -40,3 +40,5 @@ SHELL_COMMAND(Password, "passwd", "passwd", "Changes your password after checkin
 SHELL_COMMAND(Lock, "lock", "lock", "Locks the current session until you enter its password.")
 SHELL_COMMAND(Logout, "logout", "logout", "Ends the session and returns to sign-in.")
 SHELL_COMMAND(Autolock, "autolock", "autolock [0..120]", "Shows or sets idle-lock minutes. Zero disables it.")
+SHELL_COMMAND(Bluetooth, "bluetooth", "bluetooth [<operation>]", "Controls passive BLE discovery via COM3.")
+SHELL_COMMAND(TaskManager, "taskmgr", "taskmgr [<operation>]", "Opens Task Manager for processes, services and performance.")
