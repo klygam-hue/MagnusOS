@@ -331,7 +331,7 @@ static int spawn(const char *path, unsigned argc, char **argv, int replacing_liv
     if (!file) {
         return -2;
     }
-    if (av_scan(file->path, file->data, file->size, file->sha256).verdict != AV_NO_MATCH)
+    if (av_scan_initfs((size_t)(file - init_files), AV_FRESH_SCAN).verdict != AV_NO_MATCH)
         return -13;
     LxImage image;
     int error = lx_elf_inspect(file->data, file->size, 62, &image);
@@ -661,7 +661,7 @@ static int64_t open_file(uint64_t pointer, uint64_t flags) {
         if (flags & 3) {
             return -30;
         }
-        if (av_scan(file->path, file->data, file->size, file->sha256).verdict != AV_NO_MATCH)
+        if (av_scan_initfs((size_t)(file - init_files), AV_CACHED_READ).verdict != AV_NO_MATCH)
             return -13;
         type = 7;
     }
