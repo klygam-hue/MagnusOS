@@ -1,5 +1,5 @@
 # Set up local build tools without changing the system PATH or registry.
-param([switch]$Arm64)
+param([switch]$Arm64, [switch]$AllArch)
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
 $pythonExe = Join-Path $projectRoot 'tools\python\python.exe'
@@ -13,6 +13,7 @@ if (-not (Test-Path -LiteralPath $pythonExe)) {
     Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $projectRoot 'tools\python') -Force
 }
 $setupArgs = @((Join-Path $projectRoot 'scripts\bootstrap.py'))
+if ($AllArch) { $setupArgs += '--all-arch' }
 if ($Arm64) { $setupArgs += '--arm64' }
 & $pythonExe @setupArgs
 if ($LASTEXITCODE -ne 0) { throw 'Failed to set up the MagnusOS build tools' }

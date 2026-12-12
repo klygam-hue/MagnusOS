@@ -244,7 +244,7 @@ static int build_stack(const char *path, unsigned argc, char **argv, const LxIma
         values[n++] = arguments[i];
     }
     values[n++] = 0;
-    values[n++] = 0; /* argv and an empty envp. */
+    values[n++] = 0; /* argv terminator and empty envp. */
 #define AUX(key, value)                                                                            \
     do {                                                                                           \
         values[n++] = (key);                                                                       \
@@ -331,7 +331,7 @@ static int spawn(const char *path, unsigned argc, char **argv, int replacing_liv
     if (!file) {
         return -2;
     }
-    if (av_scan_initfs((size_t)(file - init_files), AV_FRESH_SCAN).verdict != AV_NO_MATCH)
+    if (av_scan_initfs((size_t)(file - init_files), AV_LAUNCH).verdict != AV_NO_MATCH)
         return -13;
     LxImage image;
     int error = lx_elf_inspect(file->data, file->size, 62, &image);
@@ -425,14 +425,14 @@ int lx_spawn(const char *path, unsigned argc, char **argv) { return spawn(path, 
 
 static void pump_foreground_input(void) {
     for (unsigned i = 0; i < sizeof(input_queue) && !task.interrupted; ++i) {
-#ifdef MAGNUS_ARM64
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
         int key = serial_read();
 #else
         int key = accounts_source_allowed(0) ? keyboard_read() : -1;
         if (key < 0 && accounts_source_allowed(1)) {
             key = serial_read();
 #ifdef MAGNUS_SSH_CONSOLE
-            // Keep gateway markers out of the foreground process input.
+            // Keep gateway markers out of the running program.
             if (key == ACCOUNT_SERIAL_OPEN || key == ACCOUNT_SERIAL_CLOSE) key = 3;
 #endif
         }
@@ -579,7 +579,7 @@ int lx_task_control(unsigned pid, unsigned action, unsigned value) {
 }
 
 void lx_session_end(void) {
-    // The shell calls this at sign-out, when no process is running.
+    // The shell calls this at sign-out when no process is running.
     for (unsigned i = 0; i < LX_TASK_SLOTS; ++i) {
         Process *process = &processes[i];
         if (process->state && process->state != LX_EXITED)
@@ -596,8 +596,8 @@ int lx_restart(unsigned pid) {
     if (!process || selected) {
         return -3;
     }
-    /* Preserve arguments before reusing the entry for the exited
-     * process. */
+    /* Preserve arguments before recycling the exited process record.
+      * */
     char buffer[ARGUMENT_BYTES], *argv[12];
     memcpy(buffer, process->arguments, sizeof(buffer));
     for (unsigned i = 0; i < process->argc; ++i) {

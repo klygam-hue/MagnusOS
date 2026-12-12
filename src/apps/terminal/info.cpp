@@ -4,10 +4,10 @@
 
 namespace {
 struct CommandHelp {
-    const char *name, *usage, *description;
+    const char *name, *usage, *en;
 };
 constexpr CommandHelp commands[] = {
-#define SHELL_COMMAND(id, name, usage, description) {name, usage, description},
+#define SHELL_COMMAND(id, name, usage, en) {name, usage, en},
 #include "shell_commands.def"
 #undef SHELL_COMMAND
 };
@@ -18,23 +18,28 @@ static_assert(command_count == unsigned(ShellCommand::Unknown) && page_count <= 
 
 struct SubcommandHelp {
     ShellCommand command;
-    const char *name, *alias, *args, *description;
+    const char *name, *alias, *args, *en;
 };
-#define SUB(command, name, args, description) {ShellCommand::command, name, nullptr, args, description}
-#define ALIAS(command, name, alias, args, description) {ShellCommand::command, name, alias, args, description}
+#define SUB(command, name, args, en) {ShellCommand::command, name, nullptr, args, en}
+#define ALIAS(command, name, alias, args, en) {ShellCommand::command, name, alias, args, en}
 constexpr SubcommandHelp subcommands[] = {
     SUB(Users, "list", "", "Lists local accounts and their roles."),
     SUB(Users, "add", "<name> [user|admin]", "Adds a RAM account after password confirmation."),
     SUB(Users, "reset", "<name>", "Replaces another account's password after administrator verification."),
     SUB(Users, "remove", "<name>", "Deletes another local account and its RAM files."),
     SUB(Check, "updates", "[IPv4|serial]", "Checks the release catalog for MagnusOS and installed programs."),
+    SUB(Kernel, "status", "", "Shows platform, memory, account and security status."),
+    SUB(Kernel, "check", "", "Runs kernel and antivirus self-tests."),
+    SUB(Kernel, "devices", "", "Lists detected hardware."),
+    SUB(Kernel, "av", "[args]", "Runs av commands. See info av."),
+    SUB(Antivirus, "on", "[all|ramfs|initfs|exec]", "Restores all checks or a single module."),
+    SUB(Antivirus, "off", "[all|ramfs|initfs|exec]", "Disables automatic checks after confirmation until lock or logout."),
     SUB(Antivirus, "status", "", "Shows active checks and counters."),
     SUB(Antivirus, "scan", "[file]", "Scans one file or all RAMFS and initfs files."),
     SUB(Antivirus, "log", "", "Lists the last 16 rejected checks."),
     SUB(Antivirus, "test", "", "Checks detection with a harmless in-memory sample."),
     SUB(Lang, "list", "", "Lists available languages."),
-
-    SUB(Lang, "en", "", "Confirms that terminal output is in English."),
+    SUB(Lang, "en", "", "Switches output to English."),
     SUB(Settings, "help", "", "Shows settings syntax."),
     SUB(Settings, "show", "", "Prints the current profile."),
     SUB(Settings, "themes", "", "Lists available themes."),
@@ -115,7 +120,7 @@ constexpr SubcommandHelp subcommands[] = {
     SUB(TaskManager, "performance", "", "Shows CPU use by tasks, managed RAM and uptime."),
     SUB(TaskManager, "sort", "<pid|cpu|memory>", "Orders process rows by PID, CPU share or RAM."),
     SUB(TaskManager, "watch", "", "Refreshes the current view until the next keystroke."),
-    SUB(TaskManager, "reboot", "", "Requests a confirmed reboot on x86."),
+    SUB(TaskManager, "reboot", "", "Requests a confirmed reboot if supported."),
     SUB(TaskManager, "shutdown", "", "Requests a confirmed system halt."),
     SUB(Process, "restart", "<PID>", "Starts the same program and arguments under a new PID."),
     SUB(Process, "fg", "<PID>", "Gives a ready task the terminal. Ctrl+C ends it."),
@@ -146,7 +151,7 @@ void catalogue(unsigned first, unsigned end) {
     for (unsigned i = first; i < end && i < command_count; ++i) {
         console_write(commands[i].name);
         console_write(" - ");
-        print_line(commands[i].description);
+        print_line(commands[i].en);
     }
     usage();
 }
@@ -160,6 +165,8 @@ ShellCommand canonical(ShellCommand command) {
 }
 
 bool subcommand_matches(const SubcommandHelp &sub, ShellCommand command) {
+    if (command == ShellCommand::Kernel && (sub.command == ShellCommand::Process ||
+        sub.command == ShellCommand::TaskManager)) return true;
     return sub.command == canonical(command) ||
            (command == ShellCommand::TaskManager && sub.command == ShellCommand::Process);
 }
@@ -167,15 +174,26 @@ bool subcommand_matches(const SubcommandHelp &sub, ShellCommand command) {
 void notes(ShellCommand command) {
     using C = ShellCommand;
     switch (command) {
+    case C::Antivirus:
+        print_line("ramfs = writes, initfs = reads, exec = launches. Manual scans stay available.");
+        break;
     case C::Fault:
+#ifdef MAGNUS_SERIAL_PORT
+        console_message("Fault probes require a protected MMU port.");
+        console_putc('\n');
+#else
         console_message("This test stops the system. Unsaved RAM data will be lost.\n");
+#endif
         break;
     case C::Reboot:
+#ifdef MAGNUS_ARM64
         console_message("The ARM64 port has no reset driver.\n");
+#endif
         break;
     case C::Shutdown:
         console_message("The machine remains powered. RAM files are volatile.\n");
         break;
+#ifdef MAGNUS_ARM64
     case C::Net:
     case C::Router:
     case C::Modem:
@@ -187,6 +205,7 @@ void notes(ShellCommand command) {
     case C::Devices:
         console_message("On ARM64, this command reports the boot hardware summary.\n");
         break;
+#endif
     case C::Linux:
     case C::Process:
     case C::TaskManager:
@@ -209,7 +228,7 @@ void subcommand_notes(const SubcommandHelp &sub) {
     if (sub.command == ShellCommand::Settings && !strcmp(sub.name, "set")) {
         console_message("theme: name | foreground/background/accent: 0..15\n");
         console_message("scale: 0 (auto) or 1..3 | welcome: on/off\n");
-        console_message("language: ru/en | prompt: text | palette0..15: RRGGBB\n");
+        console_message("language: en | prompt: text | palette0..15: RRGGBB\n");
     } else if (sub.command == ShellCommand::Process && !strcmp(sub.name, "start")) {
         print_line("proc start network [experimental] | router | modem com2");
         print_line("proc start audio tone <Hz> <ms> | audio play <file.wav>");
@@ -265,7 +284,7 @@ void shell_info_command(unsigned argc, char **argv) {
                 console_write(sub.args);
             }
             console_putc('\n');
-            print_line(sub.description);
+            print_line(sub.en);
             subcommand_notes(sub);
             notes(command);
             return;
@@ -274,7 +293,7 @@ void shell_info_command(unsigned argc, char **argv) {
         return;
     }
     print_line(item.usage);
-    print_line(item.description);
+    print_line(item.en);
     for (const auto &sub : subcommands) {
         if (!subcommand_matches(sub, command))
             continue;
@@ -284,7 +303,7 @@ void shell_info_command(unsigned argc, char **argv) {
             console_write(sub.alias);
         }
         console_write(" - ");
-        print_line(sub.description);
+        print_line(sub.en);
     }
     notes(command);
 }

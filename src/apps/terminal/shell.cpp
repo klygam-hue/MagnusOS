@@ -25,6 +25,11 @@ char line[256]; size_t length;
 bool last_cr, overflow;
 void prompt() {
     console_color(settings_accent_color());
+    if (av_enabled() != AV_ALL) {
+        console_color(0x0e);
+        console_write(av_enabled() ? "[AV partial] " : "[AV OFF] ");
+        console_color(settings_accent_color());
+    }
     console_write(task_manager_active() ? "tasks> " : settings_get()->prompt);
     console_color(settings_text_color());
 }
@@ -106,36 +111,128 @@ bool allowed(ShellCommand command) {
     case ShellCommand::Modem: case ShellCommand::Bluetooth: case ShellCommand::Location: case ShellCommand::Linux:
     case ShellCommand::Process: case ShellCommand::Ps: case ShellCommand::TaskManager: case ShellCommand::Users:
     case ShellCommand::Audio: case ShellCommand::Antivirus: case ShellCommand::Check:
-    case ShellCommand::Fault: case ShellCommand::Reboot: case ShellCommand::Shutdown:
+    case ShellCommand::Kernel: case ShellCommand::Fault: case ShellCommand::Reboot: case ShellCommand::Shutdown:
         return false;
     default: return true;
     }
 }
-void execute() {
-    Command cmd{}; int error = magnus_parse(line, length, &cmd);
+void kernel_command(unsigned argc, char **args) {
+    const char *op = argc > 1 ? args[1] : "status";
+    if (argc <= 2 && !strcmp(op, "status")) {
+        platform_version(); platform_cpu(); platform_uptime(); platform_memory();
+        accounts_identity(); accounts_autolock(nullptr);
+        char *av[] = {const_cast<char *>("av")};
+        av_command(1, av);
+    } else if (argc == 2 && !strcmp(op, "check")) {
+        selftest();
+        char *av[] = {const_cast<char *>("av"), const_cast<char *>("test")};
+        av_command(2, av);
+    } else if (argc >= 2 && !strcmp(op, "av")) {
+        av_command(argc - 1, args + 1);
+    } else if (argc == 2 && !strcmp(op, "devices")) {
+        char *list[] = {args[1], const_cast<char *>("list")};
+        devices_command(2, list);
+    } else if (argc == 2 && !strcmp(op, "help")) {
+        println("kernel status | check | devices | services | processes | performance");
+        println("kernel info <id> | start <target> [args] | stop <target> | av [args]");
+        println("kernel reboot | shutdown | info kernel");
+        println("kernel pause | resume | kill | restart | fg | log | priority | limit");
+    } else {
+        task_manager_command(argc, args);
+    }
+}
+
+const char *risk(ShellCommand c, unsigned n, char **args) {
+    using C = ShellCommand;
+    const char *op = n > 1 ? args[1] : "";
+    if (c == C::Fault) return "This test stops the system. Unsaved RAM data will be lost.\n";
+    if (c == C::Remove && n == 2 && find(op)) return "Warning: this RAM file will be deleted permanently.";
+    if (c == C::Settings && n == 3 && !strcmp(op, "save") && find(args[2]))
+        return "Warning: this will overwrite an existing RAM file.";
+    if (c == C::Settings && n == 2 && !strcmp(op, "reset"))
+        return "Warning: current terminal settings will be reset.";
+    if (c == C::Autolock && n == 2 && *op) {
+        while (*op == '0') ++op;
+        if (!*op) return "Warning: automatic locking will be disabled.";
+    }
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
+    // Device Manager forwards nested commands to the same drivers.
+    if (c == C::Devices && (!strcmp(op, "net") || !strcmp(op, "router")))
+        return risk(!strcmp(op, "net") ? C::Net : C::Router, n-1, args+1);
+    if (c == C::Router && n == 3 && !strcmp(op, "gateway"))
+        return "Warning: changing the network may disconnect you.";
+    if (c == C::Router && n == 2 && !strcmp(op, "forget"))
+        return "Warning: the LAN observation list will be erased.";
+    if (c == C::Linux && n == 3 && !strcmp(op, "limit") && *args[2]) {
+        const char *value = args[2];
+        while (*value == '0') ++value;
+        if (!*value) return "Warning: new processes will have no CPU time limit.";
+    }
+    if (c == C::Net && n == 3 && !strcmp(op, "up") && !strcmp(args[2], "experimental"))
+        return "Warning: the experimental network driver can make the system unstable.";
+    if (c == C::Net && (!strcmp(op, "down") || !strcmp(op, "set") || !strcmp(op, "dhcp")))
+        return "Warning: changing the network may disconnect you.";
+    if (c == C::Modem && (!strcmp(op, "apn") || !strcmp(op, "data") || !strcmp(op, "detach")))
+        return "Warning: modem changes may disconnect you or incur charges.";
+    if (c == C::Bluetooth && !strcmp(op, "detach"))
+        return "Disconnecting Bluetooth clears the discovery list.";
+#endif
+    return nullptr;
+}
+
+void execute(const char *input, size_t size, bool confirmed = false) {
+    char parsed[256];
+    if (size >= sizeof(parsed)) return;
+    memcpy(parsed, input, size + 1);
+    Command cmd{}; int error = magnus_parse(parsed, size, &cmd);
     if (error) {
         message(error == 1 ? "error: unclosed quote" : error == 2 ? "error: too many arguments (max 12)" : "error: invalid escape or input"); return;
     }
     if (!cmd.argc) return;
     char *args[13];
-    if (task_manager_active()) {
+    if (!confirmed && task_manager_active()) {
         args[0] = const_cast<char *>("taskmgr");
-        for (unsigned i = 0; i < cmd.argc; ++i) args[i + 1] = line + cmd.offsets[i];
+        for (unsigned i = 0; i < cmd.argc; ++i) args[i + 1] = parsed + cmd.offsets[i];
         if (!strcmp(args[1], "taskmgr") || !strcmp(args[1], "proc"))
             task_manager_command(cmd.argc, args + 1);
         else task_manager_command(cmd.argc + 1, args);
         return;
     }
-    for (unsigned i = 0; i < cmd.argc; ++i) args[i] = line + cmd.offsets[i];
+    for (unsigned i = 0; i < cmd.argc; ++i) args[i] = parsed + cmd.offsets[i];
     const char *name = args[0];
     const auto command = shell_command_lookup(name);
     if (!allowed(command)) {
         console_write("Administrator access required.\n");
         return;
     }
-    if (command == ShellCommand::Info) shell_info_command(cmd.argc,args);
+    if (command == ShellCommand::Confirm || command == ShellCommand::Cancel) {
+        if (!expect(cmd, command == ShellCommand::Confirm ? 2 : 1, "confirm <number> | cancel")) return;
+        char *control[] = {const_cast<char *>("proc"), args[0], cmd.argc == 2 ? args[1] : nullptr};
+        process_command(cmd.argc + 1, control);
+        return;
+    }
+    if (command == ShellCommand::Fault) {
+#ifdef MAGNUS_SERIAL_PORT
+        message("Fault probes require a protected MMU port.");
+        return;
+#else
+        if (cmd.argc > 2 || (cmd.argc == 2 && strcmp(args[1],"null") && strcmp(args[1],"ro") &&
+            strcmp(args[1],"stack") && strcmp(args[1],"nx"))) {
+            println("fault [null|ro|stack|nx]"); return;
+        }
+#endif
+    }
+    if (!confirmed) {
+        if (const char *warning = risk(command, cmd.argc, args)) {
+            process_request_shell(input, size, accounts_admin(), warning);
+            return;
+        }
+    }
+    if (command == ShellCommand::Kernel) kernel_command(cmd.argc, args);
+    else if (command == ShellCommand::Info) shell_info_command(cmd.argc,args);
     else if (command == ShellCommand::Help) {
         message("info <command> [<subcommand>]");
+        println("kernel help | av on|off [all|ramfs|initfs|exec] | confirm <number> | cancel");
         message("help version clear echo cpu uptime mem selftest");
         message("ls cat <file> touch <file> write <file> <text> rm <file>");
         message("calc <integer> <+|-|*|/|%> <integer> | hash <text>");
@@ -217,6 +314,14 @@ void execute() {
             memcpy(payload + pos, args[i], n);
             pos += n;
         }
+        if (!confirmed && find(args[1])) {
+            if ((av_enabled() & AV_RAMFS) && av_scan(args[1], payload, pos, nullptr).verdict != AV_NO_MATCH) {
+                message("Antivirus blocked the write. See av log.");
+                return;
+            }
+            process_request_shell(input, size, 0, "Warning: this will overwrite an existing RAM file.");
+            return;
+        }
         if (shell_store_file(args[1], payload, pos)) message("written");
     } else if (command == ShellCommand::Calc) {
         if (!expect(cmd,4,"calc <integer> <+|-|*|/|%> <integer>")) return;
@@ -230,23 +335,24 @@ void execute() {
         unsigned value=0; size_t n=strlen(args[1]); bool valid=n>0 && n<=2;
         for(size_t i=0;i<n;++i) { valid &= args[1][i]>='0' && args[1][i]<='9'; value=value*10+unsigned(args[1][i]-'0'); }
         if(valid && value<=15) { settings_set("foreground",args[1]); console_color(settings_text_color()); } else message("error: color must be 0..15");
-    } else if (command == ShellCommand::Reboot) {
-        process_power(1);
-    } else if (command == ShellCommand::Shutdown) {
-        process_power(0);
+    } else if (command == ShellCommand::Reboot || command == ShellCommand::Shutdown) {
+        if (cmd.argc != 1) { println("reboot | shutdown"); return; }
+        char *power[] = {const_cast<char *>("taskmgr"), args[0]};
+        task_manager_command(2, power);
     } else if (command == ShellCommand::Fault) {
         platform_fault(cmd.argc,args);
     }
     else { console_message("error: unknown command: "); println(name); }
 }
 }
+extern "C" void shell_confirmed(char *input, size_t size) { execute(input, size, true); }
 extern "C" void shell_init() { accounts_start(); }
 extern "C" void shell_account_open() {
     unsigned index = accounts_id() - 1;
     if (!home_initialized[index]) {
         home_initialized[index] = true;
         File *readme = create("readme.txt");
-        const char *text = "Welcome to MagnusOS! Type help to list commands.\nRAM files disappear on shutdown. Source comments and documentation are in English.";
+        const char *text = "Welcome to MagnusOS! Type help to list commands.\nRAM files disappear on shutdown.";
         if (readme) {memcpy(readme->data,text,strlen(text)+1);readme->size=strlen(text);}
         if (File *beep=create("beep.wav"))beep->size=audio_demo_wav(beep->data,sizeof(beep->data));
     }
@@ -260,7 +366,7 @@ extern "C" void shell_input(char c) {
     last_cr = c == '\r';
     if (c == '\r' || c == '\n') {
         console_putc('\n'); line[length]=0;
-        if (overflow) message("error: line too long; command discarded"); else execute();
+        if (overflow) message("error: line too long; command discarded"); else execute(line, length);
         length=0; overflow=false;
         accounts_poll();
         if (accounts_ready()) prompt();
@@ -297,7 +403,7 @@ extern "C" int shell_file_at(unsigned slot, const char **name, const void **data
 
 extern "C" int shell_store_file(const char *name,const void *data,size_t bytes) {
     if(!accounts_id() || !data || bytes>=file_capacity) return 0;
-    if (av_scan(name, data, bytes, nullptr).verdict != AV_NO_MATCH) {
+    if ((av_enabled() & AV_RAMFS) && av_scan(name, data, bytes, nullptr).verdict != AV_NO_MATCH) {
         message("Antivirus blocked the write. See av log.");
         return 0;
     }

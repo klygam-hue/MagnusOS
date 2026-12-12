@@ -3,16 +3,18 @@
 #include "kernel.h"
 #include "linux_compat.h"
 #include "serial_transfer.h"
-#ifndef MAGNUS_ARM64
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
 #include "net.h"
 #endif
 
 namespace {
 constexpr unsigned header_bytes = 8, record_bytes = 168, path_offset = 40;
-// Older MUC1 catalogs can contain type 2 records. The update table ignores them.
+// Legacy MUC1 catalogs can contain type 2 records. The table skips them.
 constexpr unsigned legacy_record_kind = 2;
 static_assert(UPDATE_CATALOG_SIZE == header_bytes + UPDATE_MAX_ROWS * record_bytes);
-#ifdef MAGNUS_ARM64
+#if defined(MAGNUS_SERIAL_PORT)
+constexpr unsigned architecture = MAGNUS_SERIAL_PORT;
+#elif defined(MAGNUS_ARM64)
 constexpr unsigned architecture = 2;
 #else
 constexpr unsigned architecture = 1;
@@ -157,7 +159,7 @@ extern "C" unsigned updates_report(UpdateRow rows[UPDATE_MAX_ROWS]) {
 }
 
 extern "C" UpdateConnection updates_refresh(void) {
-#ifndef MAGNUS_ARM64
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
     if (server) {
         unsigned staging = 1 - active_catalog;
         if (!network_fetch_update_catalog(server, catalogs[staging], sizeof(catalogs[staging])))
@@ -179,12 +181,12 @@ extern "C" void updates_command(unsigned argc, char **argv) {
         connection = serial_receive_blob(catalogs[staging], sizeof(catalogs[staging]), "MUC READY\n", "MUC1")
                          ? activate(staging) : UPDATE_OFFLINE;
         serial_transfer_marker(connection == UPDATE_READY ? "MUC OK\n" : "MUC FAIL\n");
-#ifndef MAGNUS_ARM64
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
         if (connection == UPDATE_READY) server = 0;
 #endif
     } else {
         if (argc == 3) {
-#ifndef MAGNUS_ARM64
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
             uint32_t address;
             if (!net_parse_ip(argv[2], &address) || !address) {
                 line("Update source must be a LAN IPv4 address or serial.");
@@ -192,7 +194,7 @@ extern "C" void updates_command(unsigned argc, char **argv) {
             }
             server = address;
 #else
-            line("Use check updates serial on ARM64.");
+            line("Use check updates serial on this platform.");
             return;
 #endif
         }

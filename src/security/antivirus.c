@@ -9,6 +9,16 @@ static unsigned event_next, event_used;
 static AvStats stats;
 /* Cache successful checks for read-only initfs files, one bit per file. */
 static uint64_t verified_initfs;
+static unsigned enabled = AV_ALL;
+
+unsigned av_enabled(void) { return enabled; }
+
+void av_set_enabled(unsigned mask) {
+    if (mask > AV_ALL || mask == enabled) return;
+    /* Discard cached trust whenever scan policy changes. */
+    verified_initfs = 0;
+    enabled = mask;
+}
 
 static int eicar_padding(const uint8_t *data, size_t size) {
     for (size_t i = 68; i < size; ++i) {
@@ -88,8 +98,11 @@ AvFinding av_scan(const char *name, const void *data, size_t size, const uint8_t
 }
 
 AvFinding av_scan_initfs(size_t index, AvInitfsMode mode) {
-    if (index >= init_file_count)
+    if (index >= init_file_count || (unsigned)mode > AV_LAUNCH)
         return record(NULL, (AvFinding){AV_INPUT, NULL});
+    if ((mode == AV_CACHED_READ && !(enabled & AV_INITFS)) ||
+        (mode == AV_LAUNCH && !(enabled & AV_EXEC)))
+        return (AvFinding){AV_NO_MATCH, NULL};
     uint64_t bit = index < 64 ? UINT64_C(1) << index : 0;
     if (mode == AV_CACHED_READ && (verified_initfs & bit)) {
         ++stats.scanned;
@@ -125,6 +138,7 @@ int av_event(unsigned newest_first, AvEvent *out) {
 }
 
 void av_session_end(void) {
+    av_set_enabled(AV_ALL);
     memset(events, 0, sizeof(events));
     event_next = event_used = 0;
 }

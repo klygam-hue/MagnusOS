@@ -1,20 +1,26 @@
 #include "kernel.h"
 #define PAGE_SIZE 4096u
-#ifdef MAGNUS_ARM64
-/* Use only the Image's reserved RAM, leaving bootloader and firmware memory alone. */
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
+/* Use a dedicated reserve inside the image without claiming firmware RAM. */
 #define PAGE_COUNT 256u
 _Alignas(4096) static uint8_t page_pool[PAGE_COUNT * PAGE_SIZE];
 #else
 #define PAGE_COUNT (1024u * 1024u * 1024u / PAGE_SIZE)
 #endif
 #define HEAP_SIZE (128u * 1024u)
-/* BIOS E820 memory map saved by the bootloader. */
+/* BIOS E820 map saved by the bootloader. */
 typedef struct __attribute__((packed)) { uint64_t base, length; uint32_t type, attrs; } E820;
 static uint8_t usable[PAGE_COUNT / 8], allocated[PAGE_COUNT / 8];
 static uint64_t free_pages, total_pages;
 static unsigned next_page;
 _Alignas(16) static uint8_t heap[HEAP_SIZE];
-typedef struct Block { size_t size; struct Block *next; uint64_t free, magic; } Block;
+typedef struct Block {
+    size_t size; struct Block *next; uint64_t free, magic;
+#if UINTPTR_MAX == UINT32_MAX
+    uint64_t padding;
+#endif
+} Block;
+_Static_assert(sizeof(Block) % 16 == 0, "aligned payload");
 static Block *first;
 #define BLOCK_MAGIC 0x4d41474e55534f53ull
 static int bit(const uint8_t *map, unsigned i) { return (map[i / 8] >> (i % 8)) & 1; }
@@ -23,7 +29,7 @@ static void setbit(uint8_t *map, unsigned i, int value) {
     else map[i / 8] &= (uint8_t)~(1u << (i % 8));
 }
 void memory_init(void) {
-#ifdef MAGNUS_ARM64
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
     memset(usable,255,sizeof(usable));
 #else
     const uint32_t count = *(const volatile uint32_t *)0x5000;
@@ -42,7 +48,7 @@ void memory_init(void) {
         end /= PAGE_SIZE;
         for (unsigned i = (unsigned)start; i < end; ++i) setbit(usable, i, 1);
     }
-    /* Reserved entries take precedence when memory ranges overlap. */
+    /* Reserved entries take precedence over overlapping usable entries. */
     for (uint32_t e = 0; e < count; ++e) {
         E820 region = entries[e];
         if (region.type == 1 && (region.attrs & 1)) continue;
@@ -55,13 +61,13 @@ void memory_init(void) {
 #endif
     for (unsigned i = 0; i < PAGE_COUNT; ++i) total_pages += bit(usable, i);
     free_pages = total_pages;
-#ifdef MAGNUS_ARM64
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
     next_page = 0;
 #else
     next_page = (reserved_end + PAGE_SIZE - 1) / PAGE_SIZE;
 #endif
     first = (Block *)heap;
-    *first = (Block){HEAP_SIZE - sizeof(Block), 0, 1, BLOCK_MAGIC};
+    *first = (Block){.size=HEAP_SIZE - sizeof(Block), .free=1, .magic=BLOCK_MAGIC};
 }
 uint64_t memory_free_pages(void) { return free_pages; }
 uint64_t memory_total_pages(void) { return total_pages; }
@@ -71,7 +77,7 @@ void *page_alloc(void) {
         unsigned i = (next_page + n) % PAGE_COUNT;
         if (bit(usable, i) && !bit(allocated, i)) {
             setbit(allocated, i, 1); --free_pages; next_page = (i + 1) % PAGE_COUNT;
-#ifdef MAGNUS_ARM64
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
             void *result = page_pool + (size_t)i * PAGE_SIZE;
 #else
             void *result = (void *)((uintptr_t)i * PAGE_SIZE);
@@ -84,7 +90,7 @@ void *page_alloc(void) {
 }
 int page_free(void *page) {
     uintptr_t address = (uintptr_t)page;
-#ifdef MAGNUS_ARM64
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
     if(address<(uintptr_t)page_pool || address>=(uintptr_t)page_pool+sizeof(page_pool)) return 0;
     address-=(uintptr_t)page_pool;
 #endif
@@ -94,8 +100,8 @@ int page_free(void *page) {
     setbit(allocated, i, 0); ++free_pages;
     return 1;
 }
-#ifndef MAGNUS_ARM64
-/* Allocate consecutive physical pages as a single range. */
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
+/* Allocate contiguous pages for callers that require one buffer. */
 void *page_alloc_run(unsigned count) {
     if (!count || count > free_pages) return 0;
     unsigned run = 0;
@@ -122,11 +128,11 @@ void *kmalloc(size_t bytes) {
         if (!b->free || b->size < bytes) continue;
         if (b->size >= bytes + sizeof(Block) + 16) {
             Block *next = (Block *)((uint8_t *)(b + 1) + bytes);
-            *next = (Block){b->size - bytes - sizeof(Block), b->next, 1, BLOCK_MAGIC};
+            *next = (Block){.size=b->size - bytes - sizeof(Block), .next=b->next, .free=1, .magic=BLOCK_MAGIC};
             b->next = next; b->size = bytes;
         }
         b->free = 0;
-        memset(b + 1, 0, b->size); // Clear data left by the previous owner.
+        memset(b + 1, 0, b->size); // Clear data from the previous owner.
         return b + 1;
     }
     return 0;
@@ -136,7 +142,7 @@ void kfree(void *ptr) {
     Block *found = 0;
     for (Block *b = first; b; b = b->next) if (b + 1 == ptr) { found = b; break; }
     if (!found || found->free || found->magic != BLOCK_MAGIC) panic("Invalid heap free");
-    /* Volatile stores keep the optimizer from removing the wipe. */
+    /* Volatile stores keep the compiler from removing the wipe. */
     volatile uint8_t *bytes = (volatile uint8_t *)(found + 1);
     for (size_t i = 0; i < found->size; ++i) bytes[i] = 0;
     found->free = 1;

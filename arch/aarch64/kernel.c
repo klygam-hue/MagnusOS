@@ -42,7 +42,7 @@ void arm_kernel_main(const void *fdt) {
     settings_startup();
     if(!arm_mmu_init()) panic("ARM64 memory protection setup failed");
     __asm__ volatile("mrs %0,cntfrq_el0":"=r"(frequency));
-    if(frequency>1000000000) frequency=0;
+    if(!frequency || frequency>1000000000) panic("Invalid timer frequency");
     start_counter=counter();
     if(settings_get()->welcome) {
     console_color(0x0b); console_message("\n  MAGNUS OS | ARM64\n"); console_color(settings_text_color());

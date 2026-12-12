@@ -73,9 +73,21 @@ def rust_setup(target_name="x86_64-unknown-none"):
     (TOOLS/'rust-compiler.json').write_text(json.dumps({'path':rustc,'version':version},indent=2)+'\n',encoding='utf-8')
     print(f'Rust {version}, target {target_name}: ready',flush=True)
 
+def serial_setup():
+    for target in ('riscv64imac-unknown-none-elf', 'riscv32imac-unknown-none-elf', 'armv7a-none-eabi'):
+        rust_setup(target)
+    # Use Clang and its headers from Zig because llvm-mingw lacks the RISC-V backend.
+    archive = download('zig-0.14.1.whl',
+        'https://files.pythonhosted.org/packages/9d/53/b15661c6f4442c0e1ec1223c17f7a47e5cc108cb171bbdadbc675479582d/ziglang-0.14.1-py3-none-win_amd64.whl',
+        'e4f7e089a44d5ce34181853a90cdb8456e63c6640f5d44b844a117055326c375')
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(TOOLS, [name for name in z.namelist() if name.startswith(
+            ('ziglang/zig.exe','ziglang/lib/include/','ziglang/LICENSE'))])
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--arm64',action='store_true',help='Also install the bare-metal ARM64 Rust target')
+    parser.add_argument("--all-arch", action="store_true", help="Install targets for all five builds")
     args=parser.parse_args()
     if os.name != 'nt':
         raise RuntimeError('This installer runs on Windows. On Linux, install clang, lld, LLVM, and Rust using your package manager.')
@@ -84,7 +96,8 @@ def main():
         with zipfile.ZipFile(package('llvm.zip')) as archive:
             archive.extractall(TOOLS)
     rust_setup()
-    if args.arm64: rust_setup("aarch64-unknown-none-softfloat")
+    if args.arm64 or args.all_arch: rust_setup("aarch64-unknown-none-softfloat")
+    if args.all_arch: serial_setup()
     for name in ('clang','ld.lld','llvm-objcopy','rustc'):
         print(name+': '+executable(name))
     print('Build tools are ready.')

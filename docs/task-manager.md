@@ -21,8 +21,8 @@ operations are available from the standard shell with the `proc` prefix.
 
 Use `info <service>`, `start <service>` and `stop <service>` to inspect
 and control supported services. Core components such as the kernel, memory
-manager and timer are protected. Use `taskmgr reboot` on x86-64 or
-`taskmgr shutdown` to request a system-wide power action.
+manager and timer are protected. Use `taskmgr reboot` where reset is available
+or `taskmgr shutdown` to halt the kernel. See the [kernel administration guide](kernel.md).
 
 Before a disruptive action, the manager displays its effect and a
 confirmation number. Enter `confirm <number>` within 30 seconds or use

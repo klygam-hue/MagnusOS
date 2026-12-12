@@ -4,8 +4,8 @@
 #include "radio.h"
 #include "kernel.h"
 #include "linux_compat.h"
-#include "settings.h"
 #include "process_manager.h"
+#include "settings.h"
 #include "sha256.h"
 
 namespace {
@@ -49,7 +49,7 @@ bool valid_name(const char *name) {
     return true;
 }
 void fresh_salt(BootAccount &record) {
-    // Temporary account salts are unique within the session. Persistent accounts use the build host's CSPRNG.
+    // Use a unique salt for each account change. Provisioned accounts use the build host CSPRNG.
     uint64_t seed[] = {++salt_sequence, timer_ticks(), platform_auth_nonce()};
     uint8_t digest[32];
     sha256_bytes(seed, sizeof(seed), digest);
@@ -139,7 +139,7 @@ void submit() {
         break;
     case Login: case Unlock: case Old: {
         unsigned id = previous == Login ? target : current;
-        // Use the same KDF and error message for unknown usernames.
+        // Apply the same KDF and error message to unknown account names.
         const BootAccount dummy{};
         const bool known = exists(id);
         bool matched = verify(known ? users[id].account : dummy);
@@ -226,6 +226,7 @@ extern "C" const char *accounts_name() { return exists(current) ? users[current]
 extern "C" void accounts_lock() {
     if (form != Ready) return;
     clear_input();
+    av_set_enabled(AV_ALL);
     form = Unlock;
     task_manager_session_end();
     bluetooth_shutdown();
@@ -312,7 +313,7 @@ bool gateway_input(int key) {
     if (gateway_used == sizeof(gateway_challenge) - 1) {
         gateway_deadline = 0;
         if (source != 0) {
-            // Reset the previous session first. The gateway discards output until the reply.
+            // The gateway discards output until it receives the new session response.
             reset_serial_session();
             gateway_connected = true;
             serial_text("MAGNUS-SSH/1 ");
@@ -361,8 +362,8 @@ extern "C" int accounts_input(int key, int serial) {
 #endif
 #ifdef MAGNUS_HYPERV
     if (serial && key == 29) {
-        // A new web session starts sign-in with a clean screen while preserving the delay
-        // after failed passwords. COM1 remains unavailable to a local keyboard session.
+        // Start a new web session at sign-in while preserving the retry delay.
+        // COM1 cannot take over a keyboard session.
         if (source == 0) return 1;
         serial_text("MAGNUS-CONSOLE/1\r\n");
         reset_serial_session();
@@ -383,7 +384,7 @@ extern "C" int accounts_input(int key, int serial) {
     if (exists(current)) activity = timer_ticks();
     if (key == '\r' || key == '\n') submit();
     else if (key == 3 || key == 27) {
-        // ESC can start an ANSI sequence over UART. Do not treat terminal responses as commands.
+        // Ignore terminal escape sequences during authentication.
         if (serial && key == 27) return 1;
         clear_input();
         if (form == Old || ((form == New || form == Confirm) && !enrolling)) {
@@ -446,6 +447,7 @@ extern "C" void accounts_command(unsigned argc, char **argv) {
         unsigned slot = find(argv[2]);
         if (argc == 3 && !strcmp(operation, "remove") && slot != no_user && slot != current) {
             target = slot;
+            auth_line("Warning! The account and its RAM files will be deleted.");
             remove_pending = true;
             form = Old;
             show_prompt();
@@ -453,6 +455,7 @@ extern "C" void accounts_command(unsigned argc, char **argv) {
         }
         if (argc == 3 && !strcmp(operation, "reset") && slot != no_user && slot != current) {
             target = slot;
+            auth_line("Warning! The previous password will stop working.");
             pending = users[slot].account;
             form = Old;
             show_prompt();
@@ -464,6 +467,7 @@ extern "C" void accounts_command(unsigned argc, char **argv) {
                 target = i;
                 memcpy(pending.name, argv[2], strlen(argv[2]) + 1);
                 pending.admin = argc == 4 && !strcmp(argv[3], "admin");
+                if (pending.admin) auth_line("Warning! The new account will have administrator access.");
                 form = Old;
                 show_prompt();
                 return;

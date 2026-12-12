@@ -1,4 +1,6 @@
 #include "process_manager.h"
+#include "antivirus.h"
+#include "sha256.h"
 #include "radio.h"
 #include "accounts.h"
 #include "audio.h"
@@ -30,11 +32,12 @@ enum Service {
     Router,
     Modem,
     Audio,
-    Bluetooth
+    Bluetooth,
+    Antivirus
 };
 const char *const names[] = {"kernel",  "memory",  "timer", "keyboard", "serial",   "terminal",
                              "display", "devices", "ramfs", "initfs",   "settings", "loader",
-                             "network", "router",  "modem", "audio",    "bluetooth"};
+                             "network", "router",  "modem", "audio",    "bluetooth", "antivirus"};
 constexpr unsigned service_count = sizeof(names) / sizeof(names[0]);
 
 void say(const char *text) {
@@ -70,7 +73,11 @@ int service_id(const char *text) {
 }
 
 const char *service_state(Service service) {
-#ifdef MAGNUS_ARM64
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
+#ifdef MAGNUS_SERIAL_PORT
+    if (service == Display || service == Loader)
+        return "unavailable";
+#endif
     if (service == Keyboard)
         return "unavailable";
     if ((service >= Network && service <= Audio) || service == Bluetooth)
@@ -91,6 +98,8 @@ const char *service_state(Service service) {
         return state == 2 ? "scanning" : state == 1 ? "attached" : "idle";
     }
 #endif
+    if (service == Antivirus)
+        return av_enabled() == AV_ALL ? "active" : av_enabled() ? "partial" : "off";
     return "protected";
 }
 
@@ -146,7 +155,7 @@ void show_list() {
         say("No user process records.");
 }
 
-/* Reuse driver commands, including their validation and DMA shutdown behavior. */
+/* Use the drivers’ validated commands and DMA shutdown procedures. */
 void service_call(void (*command)(unsigned, char **), const char *name, const char *operation,
                   unsigned argc = 0, char **argv = nullptr) {
     char *args[12] = {const_cast<char *>(name), const_cast<char *>(operation)};
@@ -158,6 +167,13 @@ void service_call(void (*command)(unsigned, char **), const char *name, const ch
 void service_info(Service service) {
     show_service(service);
     switch (service) {
+    case Kernel:
+        platform_version();
+        platform_cpu();
+        break;
+    case Antivirus:
+        service_call(av_command, "av", "status");
+        break;
     case Memory:
         platform_memory();
         break;
@@ -198,9 +214,11 @@ void service_stop(Service service) {
         say("Core component is protected.");
         return;
     }
-#ifdef MAGNUS_ARM64
-    say("Service unavailable on this architecture.");
-    return;
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
+    if (!strcmp(service_state(service), "unavailable")) {
+        say("Service unavailable on this architecture.");
+        return;
+    }
 #endif
     switch (service) {
     case Network:
@@ -228,9 +246,11 @@ void service_start(Service service, unsigned argc, char **argv) {
         say("Core component is protected.");
         return;
     }
-#ifdef MAGNUS_ARM64
-    say("Service unavailable on this architecture.");
-    return;
+#if defined(MAGNUS_ARM64) || defined(MAGNUS_SERIAL_PORT)
+    if (!strcmp(service_state(service), "unavailable")) {
+        say("Service unavailable on this architecture.");
+        return;
+    }
 #endif
     if (service == Network && (!argc || (argc == 1 && !strcmp(argv[0], "experimental")))) {
         service_call(network_command, "net", "up", argc, argv);
@@ -334,7 +354,7 @@ void show_tasks() {
         int cpu = cpu_known && samples[i].pid == task.pid ? int(samples[i].percent) : -1;
         rows[count++] = {task, cpu};
     }
-    // There are few task slots. PID breaks ties between equal metrics.
+    // PID breaks ties when sorting the bounded task list.
     auto precedes = [](const Row &a, const Row &b) {
         if (order == Order::Cpu && a.cpu != b.cpu) return a.cpu > b.cpu;
         if (order == Order::Memory && a.task.mapped_pages != b.task.mapped_pages)
@@ -409,18 +429,20 @@ void render(View view, bool interactive) {
 }
 
 enum class Action {
-    None, StopService, ExperimentalNetwork, Kill, Pause, Limit, Restart, KillAll, Reboot, Halt
+    None, Shell, AvOff, StopService, ExperimentalNetwork, Kill, Pause, Limit, Restart, KillAll, Reboot, Halt
 };
 struct Pending {
     Action action;
     unsigned target, value, owner, token;
     uint64_t expires;
     unsigned count, pids[LX_TASK_SLOTS];
+    char input[256];
 };
 Pending pending;
 unsigned sequence;
 
-void request(Action action, unsigned target = 0, unsigned value = 0) {
+void request(Action action, unsigned target = 0, unsigned value = 0,
+             const char *input = nullptr, const char *warning = nullptr) {
     if (action != Action::KillAll) pending = {};
     if (++sequence > 0x7fffffffu) sequence = 1;
     pending.action = action;
@@ -431,6 +453,19 @@ void request(Action action, unsigned target = 0, unsigned value = 0) {
     pending.expires = timer_ticks() + 3000;
     console_color(0x0e);
     switch (action) {
+    case Action::Shell:
+        memcpy(pending.input, input, target);
+        say(warning);
+        console_write("> ");
+        console_write(pending.input);
+        console_putc('\n');
+        break;
+    case Action::AvOff:
+        say("Warning: unchecked files may contain threats. Disabling checks for:");
+        if (target & AV_RAMFS) say("RAMFS writes");
+        if (target & AV_INITFS) say("initfs reads");
+        if (target & AV_EXEC) say("ELF launches");
+        break;
     case Action::StopService:
         if (target == Network) say("Stopping Ethernet clears the current IPv4 configuration.");
         if (target == Modem) say("Disconnecting the modem clears the stored GNSS fix.");
@@ -449,7 +484,8 @@ void request(Action action, unsigned target = 0, unsigned value = 0) {
         say("Warning: this suspends the process until you resume it.");
         break;
     case Action::Limit:
-        say("Warning: the shorter CPU limit can terminate this process.");
+        say(value ? "Warning: the shorter CPU limit can terminate this process."
+                  : "Warning: the process will have no CPU time limit.");
         break;
     case Action::KillAll:
         console_message("Warning: all selected processes will stop. Unsaved work may be lost. Count: ");
@@ -474,7 +510,7 @@ void request(Action action, unsigned target = 0, unsigned value = 0) {
     }
     console_color(settings_text_color());
     console_message("Confirm within 30 seconds with ");
-    console_write(active_view != View::None ? "confirm " : "proc confirm ");
+    console_write(active_view != View::None || action == Action::Shell || action == Action::AvOff ? "confirm " : "proc confirm ");
     console_uint(pending.token, 10);
     console_putc('\n');
 }
@@ -485,9 +521,18 @@ void report_control(unsigned pid, unsigned action, unsigned value = 0) {
             : "Process operation rejected: check the state and value.");
 }
 
+void power(bool reboot) {
+    bluetooth_shutdown();
+    mobile_shutdown();
+    audio_stop();
+    if (reboot) platform_reboot();
+    else platform_halt();
+}
+
 void confirm(const char *text) {
     unsigned token;
-    if (!accounts_admin() || pending.action == Action::None ||
+    bool privileged = pending.action != Action::Shell || pending.value;
+    if (!accounts_ready() || (privileged && !accounts_admin()) || pending.action == Action::None ||
         pending.owner != accounts_id() || timer_ticks() >= pending.expires) {
         pending = {};
         say("No current action to confirm.");
@@ -497,9 +542,17 @@ void confirm(const char *text) {
         say("Confirmation number does not match.");
         return;
     }
-    const Pending action = pending;
+    Pending action = pending;
     pending = {};
     switch (action.action) {
+    case Action::Shell:
+        shell_confirmed(action.input, action.target);
+        secure_erase(action.input, sizeof(action.input));
+        break;
+    case Action::AvOff:
+        av_set_enabled(av_enabled() & ~action.target);
+        service_call(av_command, "av", "status");
+        break;
     case Action::StopService:
         service_stop(static_cast<Service>(action.target));
         break;
@@ -519,8 +572,8 @@ void confirm(const char *text) {
         result(int(ended), "Processes stopped: ");
         break;
     }
-    case Action::Reboot: process_power(1); break;
-    case Action::Halt: process_power(0); break;
+    case Action::Reboot: power(true); break;
+    case Action::Halt: power(false); break;
     default: break;
     }
 }
@@ -547,7 +600,7 @@ void help() {
 } // namespace
 
 extern "C" void process_services_poll(int) {
-#ifndef MAGNUS_ARM64
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
     network_poll();
     mobile_poll();
     bluetooth_poll();
@@ -556,12 +609,13 @@ extern "C" void process_services_poll(int) {
     if (active_view != View::None) sample_cpu();
 }
 
-extern "C" void process_power(int reboot) {
-    bluetooth_shutdown();
-    mobile_shutdown();
-    audio_stop();
-    if (reboot) platform_reboot();
-    else platform_halt();
+extern "C" void process_request_av_off(unsigned mask) {
+    if (accounts_admin() && mask && mask <= AV_ALL) request(Action::AvOff, mask);
+}
+
+extern "C" void process_request_shell(const char *input, size_t length, int admin, const char *warning) {
+    if (accounts_ready() && (!admin || accounts_admin()) && input && length && length < sizeof(pending.input))
+        request(Action::Shell, unsigned(length), unsigned(admin), input, warning);
 }
 
 extern "C" void process_command(unsigned argc, char **argv) {
@@ -590,6 +644,10 @@ extern "C" void process_command(unsigned argc, char **argv) {
     int service = service_id(target);
     if (service >= 0) {
         auto id = static_cast<Service>(service);
+        if (id == Antivirus && argc == 3 && (!strcmp(op, "start") || !strcmp(op, "stop"))) {
+            service_call(av_command, "av", !strcmp(op, "start") ? "on" : "off");
+            return;
+        }
         if (!strcmp(op, "info") && argc == 3)
             service_info(id);
         else if (!strcmp(op, "stop") && argc == 3) {
@@ -597,13 +655,14 @@ extern "C" void process_command(unsigned argc, char **argv) {
             else if (!strcmp(service_state(id), "unavailable")) say("Service unavailable on this architecture or hardware.");
             else request(Action::StopService, unsigned(id));
         } else if (!strcmp(op, "start")) {
-#ifndef MAGNUS_ARM64
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
             if (id == Network && argc == 4 && !strcmp(argv[3], "experimental")) {
                 request(Action::ExperimentalNetwork);
                 return;
             }
 #endif
-            service_start(id, argc - 3, argv + 3);
+            if (id == Antivirus) say("av on|off [all|ramfs|initfs|exec]");
+            else service_start(id, argc - 3, argv + 3);
         }
         else if (id < Network)
             say("Core component is protected.");
@@ -653,8 +712,8 @@ extern "C" void process_command(unsigned argc, char **argv) {
                 }
                 if (action == LX_TASK_KILL && task.state != LX_EXITED) request(Action::Kill, pid);
                 else if (action == LX_TASK_PAUSE && task.state == LX_READY) request(Action::Pause, pid);
-                else if (action == LX_TASK_LIMIT && value <= 3600 && value && task.state != LX_EXITED &&
-                         (!task.limit || value < task.limit)) request(Action::Limit, pid, value);
+                else if (action == LX_TASK_LIMIT && value <= 3600 && task.state != LX_EXITED &&
+                         (value ? !task.limit || value < task.limit : task.limit != 0)) request(Action::Limit, pid, value);
                 else report_control(pid, action, value);
             }
             return;
@@ -664,7 +723,7 @@ extern "C" void process_command(unsigned argc, char **argv) {
 }
 
 extern "C" int task_manager_active() { return active_view != View::None; }
-extern "C" void task_manager_cancel() { pending = {}; }
+extern "C" void task_manager_cancel() { secure_erase(&pending, sizeof(pending)); }
 extern "C" void task_manager_input_activity() { watching = false; }
 
 extern "C" void task_manager_session_end() {

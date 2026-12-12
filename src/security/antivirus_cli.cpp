@@ -1,4 +1,6 @@
 #include "antivirus.h"
+#include "accounts.h"
+#include "process_manager.h"
 #include "i18n.h"
 #include "kernel.h"
 #include "linux_compat.h"
@@ -8,6 +10,26 @@ namespace {
 void line(const char *text) {
     console_message(text);
     console_putc('\n');
+}
+
+unsigned module(const char *arg) {
+    if (!strcmp(arg, "all")) return AV_ALL;
+    if (!strcmp(arg, "ramfs")) return AV_RAMFS;
+    if (!strcmp(arg, "initfs")) return AV_INITFS;
+    if (!strcmp(arg, "exec")) return AV_EXEC;
+    return 0;
+}
+
+void policy() {
+    unsigned mask = av_enabled();
+    if (mask == AV_ALL) line("Antivirus is active. RAMFS writes and initfs access are checked.");
+    else if (!mask) line("Warning: automatic antivirus checks are OFF.");
+    else line("Warning: automatic antivirus checks are partially disabled.");
+    console_write("ramfs="); console_write(mask & AV_RAMFS ? "on" : "off");
+    console_write("  initfs="); console_write(mask & AV_INITFS ? "on" : "off");
+    console_write("  exec="); console_write(mask & AV_EXEC ? "on" : "off");
+    console_putc('\n');
+    if (mask != AV_ALL) line("Use av on to restore protection. Lock or logout also restores it.");
 }
 
 void report(const char *path, AvFinding finding) {
@@ -66,9 +88,20 @@ extern "C" void av_boot_scan(void) {
 }
 
 extern "C" void av_command(unsigned argc, char **argv) {
+    if (!accounts_admin()) return;
     const char *op = argc > 1 ? argv[1] : "status";
-    if (argc <= 2 && !strcmp(op, "status")) {
-        line("Antivirus is active. RAMFS writes and initfs access are checked.");
+    if ((argc == 2 || argc == 3) && (!strcmp(op, "on") || !strcmp(op, "off"))) {
+        unsigned mask = argc == 2 ? AV_ALL : module(argv[2]);
+        if (!mask) { line("av on|off [all|ramfs|initfs|exec]"); return; }
+        task_manager_cancel();
+        if (!strcmp(op, "off") && (mask & av_enabled())) {
+            process_request_av_off(mask);
+            return;
+        }
+        if (!strcmp(op, "on")) av_set_enabled(av_enabled() | mask);
+        policy();
+    } else if (argc <= 2 && !strcmp(op, "status")) {
+        policy();
         console_message("Built-in signatures: ");
         console_uint(antivirus_signature_count + 1, 10);
         console_message("\nScanned / rejected: ");
@@ -101,5 +134,6 @@ extern "C" void av_command(unsigned argc, char **argv) {
         line(av_self_test() ? "Antivirus self-test passed." : "Antivirus self-test failed.");
     } else {
         line("av status | av scan [file] | av log | av test");
+        line("av on|off [all|ramfs|initfs|exec]");
     }
 }

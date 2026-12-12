@@ -21,7 +21,11 @@ extern const uint8_t antivirus_eicar_sample[68];
 
 /* expected is the trusted digest from the kernel image, when available. */
 AvFinding av_scan(const char *name, const void *data, size_t size, const uint8_t *expected);
-typedef enum { AV_CACHED_READ, AV_FRESH_SCAN } AvInitfsMode;
+/* Automatic scan policy applies until lock or sign-out. */
+enum { AV_RAMFS = 1, AV_INITFS = 2, AV_EXEC = 4, AV_ALL = 7 };
+unsigned av_enabled(void);
+void av_set_enabled(unsigned mask);
+typedef enum { AV_CACHED_READ, AV_FRESH_SCAN, AV_LAUNCH } AvInitfsMode;
 AvFinding av_scan_initfs(size_t index, AvInitfsMode mode);
 int av_self_test(void);
 AvStats av_stats(void);

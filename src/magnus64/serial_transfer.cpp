@@ -5,7 +5,7 @@
 namespace {
 int read_serial(uint64_t start, uint64_t timeout) {
     while (timer_ticks() - start < timeout) {
-#ifndef MAGNUS_ARM64
+#if !defined(MAGNUS_ARM64) && !defined(MAGNUS_SERIAL_PORT)
         int key = keyboard_read();
         if (key == 3 || key == 27)
             break;
@@ -20,7 +20,7 @@ int read_serial(uint64_t start, uint64_t timeout) {
 
 void serial_transfer_marker(const char *marker) {
     console_write(marker);
-    // A keyboard-initiated admin transfer exposes only protocol frames on the UART.
+    // Keyboard-initiated transfers use UART only for the protocol frames.
     if (!accounts_source_allowed(1)) {
         for (; *marker; ++marker) {
             if (*marker == '\n') serial_write_byte('\r');

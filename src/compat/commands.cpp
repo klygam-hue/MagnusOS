@@ -25,8 +25,7 @@ extern "C" void linux_command(unsigned argc, char **argv) {
         if (lx_arch_supported()) {
             console_message("Linux ABI: x86_64 static ELF, ring 3, syscall, W^X\n");
         } else {
-            console_message("Linux ABI: ELF inspection and initfs are available; ARM64 execution "
-                            "is pending.\n");
+            console_message("Linux ABI: ELF inspection and initfs only. Execution is unavailable.\n");
         }
         DisplayInfo info;
         if (display_info(&info)) {
